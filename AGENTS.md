@@ -77,3 +77,11 @@ Keep live memory low (`<= 200 MB` active, `~100 MB` idle across Windows `Private
   2. Confirm every new or edited cache has a byte cap, an active + rest eviction path, and an entry in `apps/desktop/src/shell/perf/breakdown.rs`.
   3. Confirm no hot struct gained unboxed cold fields, no coarse `Tracked` version stamp invalidates per token, and no persistent `.backdrop_blur()` was introduced.
   4. Compare OS-native private memory (`Private WS` on Windows, `RssAnon` on Linux, `phys_footprint` on macOS) alongside `heapLive` and `memory.breakdown` in exported `opencode-perf-*.json` traces. On Windows, never `ReadProcessMemory` untouched non-heap GPU spans during live scans (it faults demand-zero WDDM shadow pages into `Private WS`).
+
+## Maintaining the fork
+
+For upstream comparisons, syncs and ports from `anomalyco/opencode-rune`, use the [upstream-sync skill](.claude/skills/upstream-sync/SKILL.md). Codex loads the same directory through `.agents/skills/upstream-sync`. The app's behavior reference and the Rune dependency are described separately above.
+
+Keep fork policy and callbacks in feature-owned files. When an upstream Rust host must participate, prefer a child module that can use its private types and a short call at the decision point. Preserve shared trait signatures and defaults for other embedders where possible. Keep persisted keys, enum representations, tool names and session ownership compatible across syncs.
+
+The local-agent sidecar lives in `apps/agent-engine`, its desktop integration in `apps/desktop/src/session/agents`, and its MCP catalog policy in `features/workspace-tools/src/rune_mcp/ext_local.rs`. The Projects sidebar lives under `apps/desktop/src/shell/view/sidebar/project_panel` and in its sibling `project_panel.rs`. Check these consumers whenever upstream changes their host APIs, including clean merges.
