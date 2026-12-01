@@ -278,7 +278,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], style:
     let mut beside = None;
     if collapsed {
         let count = text(tabs.len().to_string()).key("count").font(COUNT).color(p.faint);
-        match mark(s, tabs).map(|m| super::status_mark(p, m)) {
+        match mark(s, tabs).map(|m| super::row::status_mark(p, m)) {
             Some(m) => {
                 beside = Some(count);
                 slot = slot.child(super::row::in_slot(m).group_opacity(1.0, 0.0));

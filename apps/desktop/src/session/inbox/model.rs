@@ -260,7 +260,7 @@ impl App {
         // then goes back to Archived (`inbox.tsx` `sections`, opencode#66327).
         let mut needs: Vec<_> = rest.iter().filter(|e| e.waiting()).copied().collect();
         needs.sort_by_key(|e| e.since.unwrap_or(i64::MAX));
-        let mut settled: Vec<_> = active().filter(|e| matches!(e.status, InboxStatus::Done | InboxStatus::Failed | InboxStatus::Ready)).collect();
+        let mut settled: Vec<_> = active().filter(|e| matches!(e.status, InboxStatus::Done | InboxStatus::Failed | InboxStatus::Ready) && super::cutoff::passes(e.session, e.since, super::cutoff::for_server(self, e.server))).collect();
         settled.sort_by_key(|e| std::cmp::Reverse(e.since.unwrap_or(0)));
         let more = settled.len() > RECENT_LIMIT;
         if !expanded {
@@ -274,7 +274,7 @@ impl App {
             let start = |e: &Entry<'_>| working_since(e.session).unwrap_or(i64::MAX);
             start(a).cmp(&start(b)).then_with(|| a.session.id.cmp(&b.session.id))
         });
-        let mut filed: Vec<_> = rest.iter().filter(|e| e.session.archived.is_some() && !e.waiting()).copied().collect();
+        let mut filed: Vec<_> = rest.iter().filter(|e| e.session.archived.is_some() && !e.waiting() && (self.inbox_selected(e) || super::cutoff::archived_passes(e.session, super::cutoff::for_server(self, e.server)))).copied().collect();
         filed.sort_by_key(|e| std::cmp::Reverse(e.session.archived.unwrap_or(0)));
         let selected_archived = filed.iter().position(|e| self.inbox_selected(e));
         let listed = peek_slice(&filed, archived, selected_archived);
@@ -541,6 +541,8 @@ impl SidebarInboxState {
     }
 }
 
+/// The inbox's clock: ages tick each second while something works and each minute otherwise,
+/// and the shown rows' branches load. True when the sidebar should draw again.
 /// The first load's settling, now rather than at the next poll.
 pub fn settle_now(s: &mut App, tx: &mut Tx) -> bool {
     if s.sidebar_inbox.settled() { return false; }
@@ -571,11 +573,10 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     };
     if s.tab_layout() != TabLayout::Inbox {
         s.sidebar_inbox.state_untracked().tick_wake.set(TickWake::Idle);
-        let panel = s.tab_layout() == TabLayout::Vertical
-            && s.settings.sidebar_organize.effective() == crate::settings::Organize::ProjectPanel;
         let server = crate::servers::runtime::active(s).clone();
-        let branches = panel && Branches::project_panel_dirs(s, &server);
-        let archived = (needs_archived(s) || panel) && load_archived(s, now, tx);
+        let archived = needs_archived(s) && load_archived(s, now, tx);
+        let (panel_changed, branches) = super::branches::project_panel::prepare(s, &server, now, tx);
+        let archived = archived || panel_changed;
         if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() && !branches { return archived; }
         return archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed), now, tx);
     }
@@ -587,7 +588,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     {
         tx.focus(key, ring);
     }
-    let mut changed = settle_now(s, tx);
+    let mut changed = super::cutoff::reconcile_app(s) | settle_now(s, tx);
     if s.sidebar_inbox.redraw {
         s.sidebar_inbox.redraw = false;
         changed = true;
@@ -657,7 +658,7 @@ fn sync_branches(
 
 /// Reads the newest archived root sessions once (`ARCHIVED_LIMIT`), retrying on failure with
 /// bounded backoff, and takes them in. True when they land.
-fn load_archived(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+pub(super) fn load_archived(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let here = crate::servers::runtime::active(s);
     // Read first: every poll comes here, and a write to the inbox draws the sidebar again.
     let fetch = s.sidebar_inbox.archives.get(here).map(|a| &a.fetch);

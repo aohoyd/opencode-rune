@@ -1,10 +1,13 @@
 //! The Recent sidebar (Settings › Experimental › Organize vertical sidebar, Recent & Consolidated
 //! List; local and dev builds only; `recent-sessions.tsx`, #64668):
-//! - Under `Organize::Recent`: pinned sessions from `sidebar.recent`, then root sessions active in
-//!   the last 7 days by recency (at most 30 until Show more reveals 30 more).
-//! - Under `Organize::Consolidated` + `Navigation::List`: `PinnedArea` (`navigation.pins`) above,
-//!   then Recent organized by `recent_view` (Group by, Sort by, Direction, Show Metadata/Empty
-//!   groups, collapsible group headers with attention/unread dots, and View all -> Sessions).
+//! - Both views surface open/non-empty unsent drafts in a Drafts section above sessions (as Inbox
+//!   does via `inbox::draft_ids`, `opencode#65525`) because neither view has a tab strip.
+//! - Under `Organize::Recent`: drafts, pinned sessions from `sidebar.recent`, then root sessions
+//!   active in the last 7 days by recency (at most 30 until Show more reveals 30 more).
+//! - Under `Organize::Consolidated` + `Navigation::List`: drafts, `PinnedArea` (`navigation.pins`)
+//!   above, then Recent organized by `recent_view` (Group by, Sort by, Direction, Show
+//!   Metadata/Empty groups, collapsible group headers with attention/unread dots, and View all ->
+//!   Sessions).
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -163,7 +166,7 @@ pub(crate) fn recent(s: &App, p: &Pal) -> El {
             .child(virtual_list(p, "recent-tabs", here.clone(), lines, false, false, ROW_H + ROW_GAP));
         list = list.child(group);
     }
-    if pinned.is_empty() && recent.is_empty() && !more {
+    if drafts.is_empty() && pinned.is_empty() && recent.is_empty() && !more {
         list = list.child(text(t!("sidebar.recent.empty")).key("recent-empty").font(UI).color(p.faint).px(6.0).py(8.0));
     }
     let viewport = col().grow(1.0).shrink().min_h(0.0);
@@ -309,7 +312,8 @@ fn hidden_group_mark(s: &App, view: &recent_view::RecentView, group: &ViewGroup<
     unread.then_some(RecentStatus::Unread)
 }
 
-/// Consolidated navigation's List view (`PinnedArea` + grouped/sorted Recent with `RecentViewMenu`).
+/// Consolidated navigation's List view (Drafts + `PinnedArea` + grouped/sorted Recent with
+/// `RecentViewMenu`).
 pub(crate) fn recent_consolidated(s: &App, p: &Pal) -> El {
     let drafts = draft_tabs(s);
     let view = recent_view::current(s);
@@ -556,18 +560,28 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         let target = Target::on(&here, &info.id, Spot::Row);
         let muted = preferences::muted(&here, &info.id);
         let raw_mark = status(s, &info.id, false);
-        let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&here, &info.id, u)).map(|i| i + 1);        let avatar = || crate::icons::tab_badge(s, p, s.project_for_session(info), &info.title, shortcut, show_hints);
-        let item = TabItem::new(info.id.as_str(), crate::tabs::tab_title(&info.title)).status(status(s, &info.id, muted)).avatar(avatar());
+        let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&here, &info.id, u)).map(|i| i + 1);
+        let avatar = || crate::icons::tab_badge(s, p, s.project_for_session(info), &info.title, shortcut, show_hints);
+        let (item, label) = if project_panel {
+            let (item, label) = super::project_panel::pinned_item(s, p, info, avatar);
+            (item, Some(label))
+        } else {
+            (TabItem::new(info.id.as_str(), crate::tabs::tab_title(&info.title)).status(status(s, &info.id, muted)).avatar(avatar()), None)
+        };
         let mut item = item.closable(false).marked(s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target));
         let field = crate::session_menu_view::field(s, p, &target, UI_MED);
         let editing = field.is_some();
-        let archive = (!editing).then(|| crate::view::tab_strip::archive_button(p, &target, raw_mark)).flatten();
+        let archive = crate::view::tab_strip::archive_button(p, &target, raw_mark, !editing);
         if let Some(field) = field {
             item = item.editor(field);
         }
         let (id, server, count) = (info.id.clone(), here.clone(), sessions.len());
         item.decorate(move |slot, _| {
             let slot = if muted { super::pins::marked_slot(slot, super::pins::muted_mark(p), raw_mark) } else { slot };
+            let slot = match label {
+                Some(label) => label.decorate(slot, p, muted, editing, archive.is_some()),
+                None => slot,
+            };
             slot.children(archive.map(|b| b.pin(None, Some(4.0), Some(4.0), None))).non_closable_tab::<App>().on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
                 open_menu(s, &server, &id, Some((index, count)), false, press, tx)
             })
@@ -622,6 +636,7 @@ pub(super) fn open_menu(
 ) {
     // `recent-sessions.tsx:1339-1372` (opencode#66576): Rename, Pin/Unpin, Mark read/unread, Mute,
     // Hide, (Move up/down when pinned), ---, Copy >, Export…, ---, Archive, Delete….
+    crate::session_menu::hydrate(s);
     let target = Target::on(server, id, Spot::Row);
     let read = crate::session_menu::lines(s, &target).into_iter().find_map(|line| match line {
         crate::session_menu::Line::Item(i) if matches!(i.id, "read" | "unread") => Some(Item::new(i.id, i.title)),

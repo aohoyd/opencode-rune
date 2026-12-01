@@ -33,6 +33,9 @@ pub(super) fn composer_dock_hash(
         ),
         _ => (None, false),
     };
+    // Native harness children remain resumable conversations.
+    #[cfg(not(target_arch = "wasm32"))]
+    let is_child = is_child && !matches!(&*s.route, Route::Session { id, .. } if crate::session::agents::owns(s, id));
     // Native desktop never uses the touch composer dock (`packages/app/src/composer/editor/editor.tsx:121-124`).
     let touch = cfg!(target_arch = "wasm32") && session_view::style::touch_controls();
     let touch_server_ver = touch.then(|| (crate::servers::runtime::version(), crate::servers::health::version()));
@@ -71,14 +74,7 @@ pub(super) fn composer_dock_with(s: &App, p: &Pal, inputs: impl std::hash::Hash)
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
-        // Native harness children are resumable user conversations. OpenCode subagents use
-        // the official dock-only layout (packages/app/src/session/composer/session-composer-region.tsx).
-        #[cfg(not(target_arch = "wasm32"))]
-        let native_child=matches!(&*s.route, Route::Session{id,..} if crate::session::agents::owns(s,id));
-        #[cfg(target_arch = "wasm32")]
-        let native_child=false;
-        if let Route::Session { id, .. } = &*s.route
-            && !native_child && s.session(id).is_some_and(|i| i.parent.is_some())
+        if let Route::Session { id, .. } = &*s.route && is_child
         {
             let dock = session_view::composer::request_dock(s, p).map(|el| el.mb(8.0));
             let status = crate::subagents::reply::status_line(s, p, id);
@@ -476,7 +472,7 @@ impl ComposerHost for App {
     }
     fn composer_on_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         crate::tab_hints::key_down(self, ev, tx);
-        // editor.tsx:343, 387-395: on touch, Return writes a line and Mod+Return submits (never stops).
+        // editor.tsx:343: even above suggestions, Return writes a line, never sends a prompt.
         if ev.key == Key::Enter && self.composer_docked_actions() && !self.composer.is_composing() {
             if ev.mods.cmd || ev.mods.ctrl {
                 if !tx.key_repeat() { self.send(tx); }

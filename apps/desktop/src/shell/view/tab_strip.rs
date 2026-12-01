@@ -5,6 +5,9 @@
 
 use rune_kit::shell::{TabBreak, TabItem, TabItemStatus, TabOrientation, TabSlot, TabStrip, TearOutSpec};
 
+mod ext_archive;
+pub(crate) use ext_archive::archive_button;
+
 use super::*;
 use crate::session_menu::{Spot, Target};
 
@@ -25,28 +28,6 @@ pub(crate) fn active_flight(id: &str, on_shelf: bool) -> String {
 /// out of one and grows into the other, each where it stands, as its row closes and opens.
 pub(crate) fn place_change() -> rune::Transition {
     rune::Transition::scale(0.9)
-}
-
-/// Zeron's ds/session_row.luau Corner reveals Archive over an idle row's trailing edge.
-/// OpenCode tabs also have Close, so their archive action sits immediately before it.
-pub(crate) fn archive_button(p: &Pal, target: &Target, mark: Option<TabItemStatus>) -> Option<El> {
-    if matches!(mark, Some(TabItemStatus::Busy | TabItemStatus::Attention)) { return None; }
-    static ARCHIVE: Icon = Icon {
-        name: "session-archive", view: 16.0,
-        body: r#"<path d="M2 3h12v3H2zM3.5 6v7h9V6M6.5 8.5h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>"#,
-    };
-    let (server, id) = (target.server.clone(), target.id.clone());
-    let button = row().key(format!("archive-{id}")).role("button").label_static(opencode_i18n::t!("common.archive"))
-        .help(opencode_i18n::t!("common.archive")).focusable(true).focus_inset(p).size(20.0,20.0)
-        .center().radius(4.0).press(p.pressed)
-        .on_press_tx(move |s: &mut App, tx| {
-            crate::servers::runtime::with_server(s, &server, |s| {
-                if !s.subtree_busy(&id) && s.session(&id).is_some_and(|info| info.archived.is_none()) {
-                    s.archive_session(&id, tx);
-                }
-            });
-        }).child(icon(&ARCHIVE,14.0).color(p.icon_muted));
-    Some(session_view::style::hover_reveal(button))
 }
 
 /// A draft tab's pencil, drawn inline in `DraftTabItem` (not the catalog's `edit`).
@@ -301,7 +282,7 @@ fn item<'a>(
         (false, _) => item.avatar(crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints)),
     };
     let editor = crate::session_menu_view::field(s, p, &target, UI_MED);
-    let archive = (!draft && editor.is_none()).then(|| archive_button(p,&target,mark)).flatten();
+    let archive = archive_button(p, &target, mark, !draft && editor.is_none());
     let editing = if let Some(field) = editor {
         item = item.editor(field);
         true

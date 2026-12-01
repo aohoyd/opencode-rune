@@ -3,7 +3,7 @@
 //! `sidebar-customized.tsx:543-644`), a section's title and the small ghost buttons.
 
 use super::*;
-use rune_kit::shell::TabItemStatus;
+use crate::popup::{self, Item, Menu, MenuButton as _};
 use crate::session_menu::{Spot, Target};
 use opencode_i18n::t;
 use session_view::style::{DOT, Dot, status_dot};
@@ -90,27 +90,16 @@ pub(super) enum Lead<'a> {
     Other,
 }
 
-/// Keep the full label width at rest. The hover face ends before the overlaid actions;
-/// truncate_fade only fades text that actually overflows that face.
-pub(super) fn action_title(label: impl Fn() -> El, clearance: f32) -> El {
-    let face = || label().grow(1.0).shrink().min_w(0.0).truncate_fade().dir(rune::Direction::Auto).a11y_hidden();
-    let hover = row().key("action-title").w_full().pr(clearance).child(face());
-    if session_view::style::hover_none() { return hover; }
-    row().w_full().min_w(0.0)
-        .child(face().group_opacity(1.0, 0.0))
-        .child(hover.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).group_opacity(0.0, 1.0))
-}
-
 /// `GroupHeaderView`: a leaf group's 28 pt row, or a Server → Project section's 24 pt title.
 /// The label toggles the group; at its end a collapsed group counts its open tabs, and a
 /// project's pencil (shown on hover, over the count) starts a session there.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lead, section: bool, first: bool, collapsed: bool, open: usize, new_session: Option<(String, opencode_kit::servers::ServerKey)>) -> El {
+pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lead, section: bool, first: bool, collapsed: bool, open: usize, new_session: Option<(String, opencode_kit::servers::ServerKey)>, project_menu: Option<(String, opencode_kit::servers::ServerKey)>) -> El {
     let toggle_key = key.to_owned();
     let has_close = matches!(lead, Lead::ProjectTile(_));
     let glyph = match lead {
         Lead::Project(proj) => crate::icons::badge(s, p, Some(proj), &proj.name),
-        Lead::ProjectTile(proj) => crate::icons::project_tile(s, p, proj),
+        Lead::ProjectTile(proj) => super::project_panel::project_tile(s, p, proj),
         Lead::Server => icon(&ic::SERVER, 14.0).color(p.icon_muted),
         Lead::Other => icon(&ic::OUTLINE_DOTS, 14.0).color(p.icon_muted),
     };
@@ -137,14 +126,35 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
         })
         .child(el().size(16.0, 16.0).center().child(glyph))
         .child(if has_close {
-            el().grow(1.0).shrink().min_w(0.0).child(action_title(|| text(label.clone()).font(font).color(ink).group_color(hover_ink), 20.0))
+            el().grow(1.0).shrink().min_w(0.0).child(super::project_panel::action_title(|| text(label.clone()).font(font).color(ink).group_color(hover_ink), 20.0))
         } else {
             text(label).font(font).color(ink).group_color(hover_ink).grow(1.0).shrink().truncate().dir(rune::Direction::Auto)
         });
+    let menu_anchor = format!("{key}-menu");
+    let menu_open = project_menu.is_some() && s.popup.open_at(&menu_anchor);
+    let opts_btn = project_menu.map(|(pid, server)| {
+        let anchor = menu_anchor.clone();
+        let b = super::super::home::projects::icon_button(p, &anchor, t!("common.moreOptions"), &ic::OUTLINE_DOTS, menu_open)
+            .menu_button(anchor.clone(), move |s: &mut App, tx: &mut Tx| {
+                let menu = Menu::new(t!("common.moreOptions"))
+                    .align(rune::Align::End)
+                    .gap(4.0)
+                    .item(Item::new("edit", t!("dialog.project.edit.title")))
+                    .separator()
+                    .item(Item::new("close", t!("common.close")));
+                let (srv, id) = (server.clone(), pid.clone());
+                popup::open_drawn(s, menu, anchor.clone(), tx, move |s: &mut App, picked, tx| match picked {
+                    Some("edit") => s.open_project_settings(&srv, &id, tx),
+                    Some("close") => s.close_project(&srv, &id, tx),
+                    _ => {}
+                });
+            });
+        if menu_open { b } else { b.group_opacity(0.0, 1.0) }
+    });
     let mut end = el().key("end").size(20.0, 20.0).center();
     if collapsed && open > 0 {
         let count = text(open.to_string()).key("count").font(LABEL).color(p.faint);
-        end = end.child(if new_session.is_some() { count.group_opacity(1.0, 0.0) } else { count });
+        end = end.child(if new_session.is_some() { if menu_open { count.opacity(0.0) } else { count.group_opacity(1.0, 0.0) } } else { count });
     }
     if let Some((dir, server)) = new_session {
         let b = super::super::home::projects::icon_button(p, &format!("{key}-new"), t!("command.session.new"), &ic::EDIT, false)
@@ -155,11 +165,22 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
                 }
                 s.new_session_in(&dir, tx)
             });
-        end = end.child(b.group_opacity(0.0, 1.0));
+        end = end.child(if menu_open { b } else { b.group_opacity(0.0, 1.0) });
     }
-    let r = row().key(format!("head-{key}")).w_full().pr(4.0).center_y().radius(6.0).hover_group().child(button).child(end);
+    let r = row()
+        .key(format!("head-{key}"))
+        .w_full()
+        .pr(4.0)
+        .center_y()
+        .radius(6.0)
+        .hover_group()
+        .child(button)
+        .children(opts_btn)
+        .child(end);
     if section {
         r.h(24.0).mt(if first { 0.0 } else { 8.0 })
+    } else if menu_open {
+        r.h(28.0).fill(p.hover).hover(p.hover)
     } else {
         r.h(28.0).hover(p.hover)
     }
@@ -271,7 +292,7 @@ pub(super) fn recent_tab_row(
     let editing = row_data.editor.is_some();
     let two_line = row_data.subtitle.is_some();
     let h = if two_line { RECENT_TWO_LINE_H } else { RECENT_ROW_H };
-    let avatar = if row_data.hide_avatar {
+    let avatar = if row_data.hide_avatar && !(row_data.show_hints && row_data.shortcut.is_some()) {
         el().size(16.0, 16.0)
     } else {
         crate::icons::tab_badge(s, p, s.project_for_session(row_data.info), &row_data.info.title, row_data.shortcut, row_data.show_hints)
@@ -358,14 +379,4 @@ pub(super) fn recent_tab_row(
     };
     // After the handlers, which would make it a button.
     r.role("tab")
-}
-
-pub(super) fn status_mark(p: &Pal, status: TabItemStatus) -> El {
-    let dot = |key: &'static str, c: Color| el().key(key).size(7.0, 7.0).radius(3.5).fill(c).a11y_hidden();
-    match status {
-        TabItemStatus::Busy => session_view::style::tab_busy_glyph(crate::palette::kit(p), 14.0),
-        TabItemStatus::Attention => dot("attention", p.warning),
-        TabItemStatus::Unread => dot("unread", p.bg_accent),
-        TabItemStatus::Failed => dot("failed", p.danger),
-    }
 }

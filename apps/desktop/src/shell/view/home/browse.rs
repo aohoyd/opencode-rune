@@ -342,13 +342,24 @@ pub(crate) fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
     widgets::sized_modal("browse-projects", p, widgets::DialogSize::Normal, widgets::Fit::Anchored, widgets::dialog_window(cx, *s.zoom), card)
 }
 
-enum Start<'a> { Loading, Add, Reconnect, New(&'a model::Project) }
+enum Start<'a> {
+    Loading,
+    Add,
+    Reconnect,
+    #[cfg(not(target_arch = "wasm32"))]
+    Local,
+    New(&'a model::Project),
+}
 
 fn target(s: &App) -> Start<'_> {
     let server = runtime::active(s);
     let home = s.kernel.slots.get(&crate::projects::HOME_STATE);
     let view = home.servers.iter().find(|v| v.key == *server);
-    if view.is_some_and(|v| v.failed() || v.sign_in_required()) { return Start::Reconnect; }
+    if view.is_some_and(|v| v.failed() || v.sign_in_required()) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::local(s) { return Start::Local; }
+        return Start::Reconnect;
+    }
     let preferred = home.last_project.as_ref().filter(|(key, _)| key == server);
     if let Some(p) = preferred
         .and_then(|(_, dir)| {
@@ -375,21 +386,23 @@ pub(crate) fn start(s: &mut App, tx: &mut Tx) {
     match target(s) {
         Start::Loading => {}
         Start::Add => super::servers::choose_project(s, &runtime::active(s).clone(), tx),
-        Start::Reconnect => {
-            #[cfg(not(target_arch = "wasm32"))]
-            if crate::session::agents::choose_folder(s, tx) { return; }
-            s.open_settings_page(crate::settings::pages::Page::Servers, tx);
-        }
+        Start::Reconnect => s.open_settings_page(crate::settings::pages::Page::Servers, tx),
+        #[cfg(not(target_arch = "wasm32"))]
+        Start::Local => { crate::session::agents::choose_folder(s, tx); }
         Start::New(project) => { let dir = project.directory.clone(); s.new_session_in(&dir, tx); }
     }
 }
 
 pub(super) fn landing(s: &App, p: &Pal) -> El {
     let target = target(s);
-    let label = match target { Start::Loading => t!("common.loading"), Start::Add => t!("session.new.project.add"), Start::Reconnect => t!("project.start.reconnect"), Start::New(_) => t!("command.session.new") };
-    #[cfg(not(target_arch = "wasm32"))]
-    let label=if matches!(target,Start::Reconnect) && crate::session::agents::local(s){t!("command.session.new")}else{label};
-    let kit = crate::palette::kit(p);
+    let label = match target {
+        Start::Loading => t!("common.loading"),
+        Start::Add => t!("session.new.project.add"),
+        Start::Reconnect => t!("project.start.reconnect"),
+        #[cfg(not(target_arch = "wasm32"))]
+        Start::Local => t!("command.session.new"),
+        Start::New(_) => t!("command.session.new"),
+    };
     let kit = &crate::palette::kit(p);
     let key = runtime::active(s);
     let server = s.kernel.slots.get(&crate::projects::HOME_STATE).servers.iter().find(|v| v.key == *key).map(|v| v.label.as_str()).unwrap_or(key.as_str());
