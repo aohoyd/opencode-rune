@@ -358,6 +358,7 @@ fn quit_last() {
     plugin_host::finish_app_quit();
     // Release waiters on local server startup and stop the local daemon when the user turned
     // off "Keep running in the background" (`opencode#66499`).
+    if background_notice::should_stop_service_on_quit() { session::agents::shutdown(); }
     servers::sidecar::shutdown_on_quit(background_notice::should_stop_service_on_quit());
     // First, so its threads have left their writes by the time the process ends.
     browser_pane::installer::quit();

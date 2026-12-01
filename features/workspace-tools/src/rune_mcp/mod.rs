@@ -10,6 +10,7 @@
 //! window and session tab showing it.
 
 mod parents;
+pub mod ext_local;
 pub mod tools;
 
 use std::cell::{Cell, RefCell};
@@ -337,7 +338,7 @@ impl RuneMcpHub {
             }
             let want_suppressed = suppress_for(&k.0);
             if retool || *was_suppressed != want_suppressed {
-                if conn.set_tools(catalog.get(want_suppressed)) {
+                if conn.set_tools(if want_suppressed { catalog.get(true) } else { ext_local::with_local_tools(catalog.get(false)) }) {
                     *was_suppressed = want_suppressed;
                 } else {
                     stale.push(k.clone());
@@ -374,7 +375,7 @@ impl RuneMcpHub {
             };
 
             let suppress = suppress_for(&key.0);
-            let mut opts = ClientMcpOptions::new(MCP_NAME, dir, catalog.get(suppress)).with_instructions(MCP_INSTRUCTIONS);
+            let mut opts = ClientMcpOptions::new(MCP_NAME, dir, if suppress { catalog.get(true) } else { ext_local::with_local_tools(catalog.get(false)) }).with_instructions(MCP_INSTRUCTIONS);
             let fast_local = srv.is_local() && inner.reconnect_min == RECONNECT_MIN && inner.reconnect_max == RECONNECT_MAX;
             opts.reconnect_min = if fast_local { Duration::from_millis(150) } else { inner.reconnect_min };
             opts.reconnect_max = if fast_local { Duration::from_secs(2) } else { inner.reconnect_max };
@@ -411,6 +412,10 @@ fn route(weak_hub: &Weak<RuneMcpHub>, server: &Server, parent_cache: &mut HashMa
         call.respond(McpResult::error(SESSION_NOT_OPEN_ERROR));
         return ControlFlow::Break(());
     };
+    if let Some(reason) = ext_local::refusal(&hub, server, &call.name) {
+        call.respond(McpResult::error(reason));
+        return ControlFlow::Continue(());
+    }
     // Hard enforcement at execution time (not merely hiding from `tools/list`): refuse `browser_*`
     // and raw `browser_cdp` unconditionally on remote servers, and per session on local servers
     // when that session is attached via `experimental.browser` v4.

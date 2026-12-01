@@ -39,6 +39,9 @@ if [[ -z $scheme ]]; then
 fi
 scheme=${scheme,,}
 install -Dm755 "$bin" "$root/usr/bin/opencode-rune"
+agent_target="$repo_root/apps/agent-engine/target"
+cargo build --release --locked --manifest-path "$repo_root/apps/agent-engine/Cargo.toml" --target-dir "$agent_target"
+install -Dm755 "$agent_target/release/opencode-agent-engine" "$root/usr/bin/opencode-agent-engine"
 # Strip opencode-rune, removing ~45 MB of .symtab/.strtab while keeping .eh_frame for panic
 # unwinding. RPM disables __strip globally so bundled opencode-cli's EOF Bun payload stays intact.
 if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
@@ -203,6 +206,7 @@ cp -a "$root/usr" "%{buildroot}/"
 
 %files
 /usr/bin/opencode-rune
+/usr/bin/opencode-agent-engine
 $icon_rpm_files
 /usr/$desktop
 /usr/$doc/LICENSE

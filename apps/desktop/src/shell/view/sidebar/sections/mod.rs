@@ -16,6 +16,7 @@ mod story;
 pub(super) use row::status_mark;
 
 use super::*;
+use super::rows::status_mark;
 use crate::tabs::sections::{self as sec, Entry, LIVE};
 use opencode_i18n::t;
 

@@ -17,6 +17,8 @@ impl App {
     /// leaves Settings, as any page the sidebar opens does.
     pub fn open(&mut self, id: &str, tx: &mut Tx) {
         self.close_settings();
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::owns(self,id) { *self.opening = None; return self.open_now(id, tx); }
         if self.can_reveal_outside()
             && let Some(dir) = self.session(id).map(|s| s.directory.clone())
         {
@@ -172,6 +174,8 @@ impl App {
         if commit == OpenCommit::Settle {
             session_view::jump::settle(self, tx);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::owns(self,id) { return crate::session::agents::history::open(self,id); }
         match &*self.source {
             // A session still starting has nothing to read yet (`new_session.rs`).
             Source::Live { .. } if self.queue.starts.has(id) => {}

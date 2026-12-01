@@ -5,7 +5,6 @@ use opencode_kit::model::{ModelRef, capitalize, effort_label};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
 use super::{ADD_PROJECT_KEY, Choice, Effort, FAVORITES, FREE, Item, Kind, Model, ModelAction, Pickers, RECENT, Selection, hover, menu, search};
-use super::order::{collapse_aliases, dedup_aliases, newest_first, same_name};
 use super::hover::ModelHover;
 use crate::composer::ComposerHost;
 use crate::palette::Pal;
@@ -58,23 +57,24 @@ pub trait PickerHost: ComposerHost {
     /// The picks kept for `scope` changed: a host that keeps them across a relaunch writes
     /// them (`selection-machine.ts` `persist.write`).
     fn picker_changed(&mut self, _scope: &str) {}
-    /// Whether switching agents is enabled by host settings (even while `Build` is hidden).
-    fn picker_agent_enabled(&self) -> bool {
-        true
-    }
     /// Whether the toolbar shows the agent's picker.
     fn picker_show_agent(&self) -> bool {
-        self.picker_subagent().is_some()
-            || (self.picker_agent_enabled()
-                && self.pickers().should_show_agent(
-                    &self.picker_scope(),
-                    self.picker_running().as_ref().map(|i| i.agent.as_str()),
-                ))
+        true
     }
     /// A key the model search field doesn't use, for the host's own shortcuts.
     fn picker_search_key(&mut self, _ev: &KeyEvent, _tx: &mut Tx) -> bool {
         false
     }
+
+    fn picker_extra_variants(&self, _key: &str) -> Option<Vec<String>> { None }
+    fn picker_variants(&self, key: &str) -> Option<std::borrow::Cow<'_, [String]>> {
+        self.pickers().models.iter().find(|m| m.key == key)
+            .map(|m| std::borrow::Cow::Borrowed(m.variants.as_slice()))
+            .or_else(|| self.picker_extra_variants(key).map(std::borrow::Cow::Owned))
+    }
+    fn picker_model_rows(&self, rows: Vec<Item>) -> Vec<Item> { rows }
+    fn picker_model_override(&self) -> Option<ModelRef> { None }
+    fn picker_choose_model(&mut self, _key: &str, _effort: Option<&str>) -> bool { false }
 
     /// Lets a live host refresh a partial list or notify plugins without delaying the dialog or its input.
     fn picker_model_opening(&mut self, _tx: &mut Tx) {}
@@ -117,7 +117,7 @@ pub trait PickerHost: ComposerHost {
     fn durable(&self) -> Selection {
         let pk = self.pickers();
         let info = self.picker_running();
-        let agent = pk.effective_agent(info.as_ref().map_or("", |i| i.agent.as_str()), self.picker_agent_enabled()).to_owned();
+        let agent = pk.effective_agent(info.as_ref().map_or("", |i| i.agent.as_str()), self.picker_show_agent()).to_owned();
         if let Some(model) = info.map(|i| i.model).filter(|m| !m.id.is_empty()) {
             return Selection { model, agent, effort: Effort::Chosen };
         }
@@ -126,10 +126,12 @@ pub trait PickerHost: ComposerHost {
     }
 
     fn selection(&self) -> Selection {
-        match self.pickers().selections.get(&self.picker_scope()) {
+        let mut selected = match self.pickers().selections.get(&self.picker_scope()) {
             Some(pick) => self.with_inherited(pick.clone()),
             None => self.durable(),
-        }
+        };
+        if let Some(model) = self.picker_model_override() { selected.model = model; }
+        selected
     }
 
     /// `pick` with the effort its model inherits now, when it chose none: the saved effort
@@ -184,7 +186,7 @@ pub trait PickerHost: ComposerHost {
         let selection = self.selection();
         let pk = self.pickers();
         match kind {
-            Kind::Model => model_items(pk, &selection.model.key()),
+            Kind::Model => self.picker_model_rows(model_items(pk)),
             Kind::Agent => pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
@@ -203,13 +205,13 @@ pub trait PickerHost: ComposerHost {
     /// when it has no efforts to choose.
     fn model_effort(&self, key: &str) -> Option<String> {
         let pk = self.pickers();
-        let m = pk.catalog.models.iter().find(|m| m.key.as_ref() == key).filter(|m| !m.variants.is_empty())?;
+        self.picker_variants(key).filter(|v| !v.is_empty())?;
         let s = self.selection();
-        let current = s.model.id == m.id && s.model.provider == m.provider;
+        let current = pk.catalog.models.iter().find(|m| m.key.as_ref() == key).is_some_and(|m| s.model.id == m.id && s.model.provider == m.provider);
         let effort = pk.staged.get(key).cloned()
             .or_else(|| current.then(|| s.model.variant.clone()))
             // Any other model's is the one it would inherit (`select-dialog.tsx` `variant`).
-            .unwrap_or_else(|| pk.inherited_effort(&s.agent, &m.key));
+            .unwrap_or_else(|| pk.inherited_effort(&s.agent, key));
         // A session can say "default" for no choice, as the effort trigger reads it.
         Some(if effort == "default" { String::new() } else { effort })
     }
@@ -218,8 +220,8 @@ pub trait PickerHost: ComposerHost {
     /// has none.
     fn step_effort(&mut self, key: &str, step: i64) -> bool {
         let Some(now) = self.model_effort(key) else { return false };
-        let Some(m) = self.pickers().catalog.models.iter().find(|m| m.key.as_ref() == key) else { return false };
-        let options: Vec<String> = std::iter::once(String::new()).chain(m.variants.iter().cloned()).collect();
+        let Some(variants) = self.picker_variants(key) else { return false };
+        let options: Vec<String> = std::iter::once(String::new()).chain(variants.iter().cloned()).collect();
         let at = options.iter().position(|v| *v == now);
         let next = options[cycle(options.len(), at, step)].clone();
         self.pickers_mut().stage_effort(key, &next);
@@ -281,12 +283,8 @@ pub trait PickerHost: ComposerHost {
                 tx.focus(key, ring);
             }
             menu::Effect::ReturnTrigger { key, ring } => {
-                if key == Kind::Agent.key() && !self.picker_show_agent() {
-                    self.composer_edit_mut().focused = true;
-                } else {
-                    self.composer_edit_mut().focused = false;
-                    tx.return_focus(key, ring);
-                }
+                self.composer_edit_mut().focused = false;
+                tx.return_focus(key, ring);
             }
             menu::Effect::FocusComposer => {
                 self.composer_edit_mut().focused = true;
@@ -356,6 +354,10 @@ pub trait PickerHost: ComposerHost {
     }
 
     fn apply_selection_for(&mut self, kind: Kind, key: &str) -> bool {
+        if kind == Kind::Model {
+            let effort = self.pickers().staged.get(key).cloned();
+            if self.picker_choose_model(key, effort.as_deref()) { return true; }
+        }
         let mut selected = self.selection();
         let session = self.picker_scope();
         let draft = self.picker_draft();
@@ -515,14 +517,12 @@ fn group_by_provider<'a>(models: Vec<&'a Model>) -> Vec<(String, Vec<&'a Model>)
 /// first managed provider's position (even when a search hides the workspace root). Free models
 /// leave their provider for a group of their own, always last (both when browsing and searching).
 ///
-/// A search lists what it finds best first (an exact field match, then prefix, substring, or
-/// letters in order, with the newest model breaking ties), each provider's models together:
-/// [`search::score`] finds a typo as well as a word (t1389), and one model under two ids is
-/// listed once.
+/// A search lists what it finds, best first and ties by name as Desktop lists them, each
+/// provider's models together: [`search::score`] finds a typo as well as a word (t1389).
 ///
-/// With no search, each provider's shown models go newest first and the providers in Desktop's
+/// With no search, each provider's shown models go by name and the providers in Desktop's
 /// order (`select-dialog.tsx:85-98`, `:496`): its popular ones first, then the rest by name.
-fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
+fn model_items(pk: &Pickers) -> Vec<Item> {
     // Rows are grouped by the provider's id; the header says its name as sent.
     let item = |m: &Model, group: &str, heading: &str, note: bool| Item {
         key: m.key.to_string(), label: m.name.clone(), group: group.to_owned(), heading: heading.to_owned(),
@@ -531,40 +531,31 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
     };
     let searching = !pk.search.text.trim().is_empty();
     let (favorites, recent, raw_groups) = if searching {
-        let hits = pk.catalog.models.iter()
+        let mut hits: Vec<(i64, &Model)> = pk.catalog.models.iter()
             .filter(|m| pk.visible(m))
             .filter_map(|m| {
                 let fields = [m.name.as_str(), m.group.as_ref(), m.provider.as_str(), m.id.as_str()];
                 search::score(&pk.search.text, &fields).map(|score| (score, m))
-            });
-        let mut kept = collapse_aliases(hits, current, &pk.prefs);
-        kept.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| newest_first(a.1, b.1)));
-        (Vec::new(), Vec::new(), group_by_provider(kept.into_iter().map(|(_, m)| m).collect()))
+            })
+            .collect();
+        hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| newest_first(&a.1.name, &b.1.name)));
+        (Vec::new(), Vec::new(), group_by_provider(hits.into_iter().map(|(_, m)| m).collect()))
     } else {
         let prefs = &pk.prefs;
         // Hidden models stay out of Favorites and Recent (`picker-sections.ts`, `select-dialog.tsx`, `opencode#67756`).
         let find = |k: &str| pk.catalog.models.iter().find(|m| m.key.as_ref() == k && pk.visible(m));
         let cur = find(current);
+        let favorites: Vec<&Model> = prefs.favorites.iter().filter_map(find).collect();
+        let recent: Vec<&Model> = prefs.recent.iter().filter(|k| !prefs.is_favorite(k)).filter_map(find).collect();
+        let lead = |m: &Model| favorites.iter().chain(&recent).any(|x| x.key == m.key);
         // A provider may list one model under two ids (an alias and its version, as Claude's
-        // `opus` and `claude-opus-5-5`): keep Favorites keys intact so ⌘F unstars them, swap a
-        // Recent alias for the visible `current` twin so the checked row shows, and list each
-        // `(provider, name)` at most once across Favorites, Recent, and the provider groups.
-        let favorites = dedup_aliases(prefs.favorites.iter().filter_map(|k| find(k)), current, prefs);
-        let recent = dedup_aliases(
-            prefs.recent.iter()
-                .filter_map(|k| find(k))
-                .filter(|m| !favorites.iter().any(|f| same_name(m, f)))
-                .map(|m| cur.filter(|c| same_name(m, c)).unwrap_or(m)),
-            current,
-            prefs,
-        );
-        let mut rest = dedup_aliases(
-            pk.catalog.models.iter()
-                .filter(|m| pk.visible(m) && !favorites.iter().chain(&recent).any(|x| same_name(m, x))),
-            current,
-            prefs,
-        );
-        rest.sort_by(|a, b| provider_rank(a).cmp(&provider_rank(b)).then_with(|| newest_first(a, b)));
+        // `opus` and `claude-opus-5-5`): the first listed stands for both, and none repeats a lead row.
+        let named = |m: &Model, other: &Model| m.provider == other.provider && m.name == other.name;
+        let mut rest: Vec<&Model> = Vec::new();
+        for m in pk.catalog.models.iter().filter(|m| pk.visible(m) && !lead(m)) {
+            if !rest.iter().chain(&favorites).chain(&recent).any(|x| named(m, x)) { rest.push(m); }
+        }
+        rest.sort_by(|a, b| provider_rank(a).cmp(&provider_rank(b)).then_with(|| newest_first(&a.name, &b.name)));
         (favorites, recent, group_by_provider(rest))
     };
 
@@ -602,6 +593,49 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
         }
     }
     super::workspace::apply_workspace_grouping(pk, out)
+}
+
+/// Model names in order: families by name, each family's newest version first, so
+/// "Opus 5.5" leads "Opus 5" and "Opus 4.8". Versions are runs of digits and dots.
+pub(super) fn newest_first(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    #[derive(PartialEq)]
+    enum Tok { Text(String), Num(Vec<u64>) }
+    fn toks(s: &str) -> Vec<Tok> {
+        let mut out = Vec::new();
+        let mut chars = s.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            if c.is_ascii_digit() {
+                let mut run = String::new();
+                while let Some(&d) = chars.peek() {
+                    if !(d.is_ascii_digit() || d == '.') { break; }
+                    run.push(d);
+                    chars.next();
+                }
+                out.push(Tok::Num(run.split('.').filter(|p| !p.is_empty()).filter_map(|p| p.parse().ok()).collect()));
+            } else {
+                let mut run = String::new();
+                while let Some(&d) = chars.peek() {
+                    if d.is_ascii_digit() { break; }
+                    run.extend(d.to_lowercase());
+                    chars.next();
+                }
+                out.push(Tok::Text(run));
+            }
+        }
+        out
+    }
+    let (ta, tb) = (toks(a), toks(b));
+    for (x, y) in ta.iter().zip(&tb) {
+        let o = match (x, y) {
+            (Tok::Text(x), Tok::Text(y)) => x.cmp(y),
+            (Tok::Num(x), Tok::Num(y)) => y.cmp(x),
+            (Tok::Num(_), Tok::Text(_)) => Ordering::Less,
+            (Tok::Text(_), Tok::Num(_)) => Ordering::Greater,
+        };
+        if o != Ordering::Equal { return o; }
+    }
+    ta.len().cmp(&tb.len()).then_with(|| rune::text::compare_names(a, b))
 }
 
 /// Desktop's `popularProviders` (`providers/catalog/order.ts`), which lead the list in this order.
@@ -697,8 +731,8 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::keymap::Bind;
     if Bind::Model.matches_tx(ev, tx) { s.open_picker_with(Kind::Model, menu::Gesture::Keyboard(menu::EntryFocus::First), tx); return true; }
     let cycle = match () {
-        _ if Bind::Agent.matches_tx(ev, tx) && s.picker_agent_enabled() => Some((Kind::Agent, false)),
-        _ if Bind::AgentBack.matches_tx(ev, tx) && s.picker_agent_enabled() => Some((Kind::Agent, true)),
+        _ if Bind::Agent.matches_tx(ev, tx) => Some((Kind::Agent, false)),
+        _ if Bind::AgentBack.matches_tx(ev, tx) => Some((Kind::Agent, true)),
         _ if Bind::Variant.matches_tx(ev, tx) && s.has_effort() => Some((Kind::Effort, false)),
         _ => None,
     };
@@ -713,8 +747,8 @@ fn flyout_key<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use super::flyout::EffortFlyout;
     let Some(index) = s.pickers().hover.option() else { return false };
     let Some(id) = s.pickers().hover.flyout_model().map(str::to_owned) else { return false };
-    let Some(model) = s.pickers().catalog.models.iter().find(|m| m.key.as_ref() == id) else { return false };
-    let count = model.variants.len() + 2;
+    let Some(variants) = s.picker_variants(&id) else { return false };
+    let count = variants.len() + 2;
     let backward = if opencode_i18n::direction() == opencode_i18n::Direction::Ltr { Key::Left } else { Key::Right };
     let option = match &ev.key {
         Key::Down => Some((index + 1) % count),
@@ -723,7 +757,7 @@ fn flyout_key<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             if index == count - 1 { s.toggle_favorite(&id, false); s.model_flyout_dismissed(tx); }
             else {
-                let effort = index.checked_sub(1).and_then(|i| model.variants.get(i)).cloned().unwrap_or_default();
+                let effort = index.checked_sub(1).and_then(|i| variants.get(i)).cloned().unwrap_or_default();
                 s.choose_effort(&id, &effort, tx);
             }
             return true;

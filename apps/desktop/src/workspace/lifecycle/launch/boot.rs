@@ -479,6 +479,8 @@ pub(super) fn spawn_probe_waking(s: &App, beta_tabs: bool, fallback_fixture: boo
     // The session the window restores, when it's the app's own server's: its newest page is
     // read with the first reads, not a round trip after them.
     let page = match &*s.route {
+        #[cfg(not(target_arch = "wasm32"))]
+        Route::Session { id, .. } if crate::session::agents::owns(s, id) => None,
         Route::Session { id, server } if server == crate::servers::runtime::active(s) && own => Some(newest_page(id)),
         _ => None,
     };

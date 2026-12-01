@@ -56,10 +56,10 @@ pub fn active_option_key<S: PickerHost>(s: &S) -> Option<String> {
     let pk = s.pickers();
     let flyout = pk.hover.flyout_model().filter(|_| pk.open() == Some(Kind::Model))?;
     let i = pk.hover.option()?;
-    let model = pk.catalog.models.iter().find(|m| m.key.as_ref() == flyout)?;
+    let variants = s.picker_variants(flyout)?;
     Some(match i {
         0 => "effort-default".to_owned(),
-        i => model.variants.get(i - 1).map_or_else(|| "effort-favorite".into(), |v| format!("effort-{v}")),
+        i => variants.get(i - 1).map_or_else(|| "effort-favorite".into(), |v| format!("effort-{v}")),
     })
 }
 
@@ -70,7 +70,7 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     if !s.picker_items().iter().any(|it| it.key == flyout) {
         return None;
     }
-    let model = pk.catalog.models.iter().find(|m| m.key.as_ref() == flyout)?;
+    let variants = s.picker_variants(flyout)?;
     let keyed = active_option_key(s);
     let lit = keyed.as_deref().or_else(|| pk.hover.lit());
     let now = s.model_effort(flyout).unwrap_or_default();
@@ -79,7 +79,7 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
         list = list.child(text(label).font(UI).color(if reached { p.v2.danger.fg } else { p.muted }).padding(8.0)).child(separator(p, "budget-rule"));
     }
     // A model without efforts still lists Default, its only option.
-    for effort in std::iter::once(String::new()).chain(model.variants.iter().filter(|v| !is_default_effort(v)).cloned()) {
+    for effort in std::iter::once(String::new()).chain(variants.iter().filter(|v| !is_default_effort(v)).cloned()) {
         let default = is_default_effort(&effort);
         let label = if default { opencode_i18n::t!("common.default").to_owned() } else { effort_label(&effort) };
         let id = format!("effort-{}", if default { "default" } else { effort.as_str() });
@@ -99,8 +99,10 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
         s.toggle_favorite(&key, true);
         s.model_flyout_dismissed(tx);
     }));
-    list = list.child(separator(p, "details-separator"));
-    list = list.child(details(p, model, pk.catalog.limits.get(&model.key).copied().unwrap_or(0)));
+    if let Some(model) = pk.catalog.models.iter().find(|m| m.key.as_ref() == flyout) {
+        list = list.child(separator(p, "details-separator"));
+        list = list.child(details(p, model, pk.catalog.limits.get(&model.key).copied().unwrap_or(0)));
+    }
     let menu = super::hover::flyout::<S>(pop::surface::<S>(p, MENU, "effort-flyout", opencode_i18n::t!("ui.promptInput.chooseVariant")).w(W).child(list));
     let mut placed = menu.anchored("effort-anchor", Side::Right, Align::Start, GAP).anchored_round();
     // Match Official `placeFlyout` (`select-dialog-machine.ts:554-572`): keep full 160 pt width

@@ -1,4 +1,5 @@
 //! Per-directory Git branch lookups for Inbox, Home, and draft pickers (`InboxBranchEntry`).
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Read;
@@ -141,6 +142,7 @@ fn next_branches_id() -> u64 {
 }
 
 pub struct Branches {
+    project_sessions: Option<(ServerKey, u64)>,
     id: u64,
     version: u64,
     by_dir: HashMap<BranchKey, Branch>,
@@ -153,6 +155,7 @@ pub struct Branches {
 impl Default for Branches {
     fn default() -> Self {
         Self {
+            project_sessions: None,
             id: next_branches_id(),
             version: 0,
             by_dir: HashMap::new(),
@@ -165,6 +168,18 @@ impl Default for Branches {
 }
 
 impl Branches {
+    pub(super) fn project_panel_dirs(s: &mut crate::App, server: &ServerKey) -> bool {
+        let stamp = (server.clone(), rune::Tracked::version(&s.sessions));
+        if s.sidebar_inbox.branches.project_sessions.as_ref() != Some(&stamp) {
+            let dirs = s.sessions.iter().filter(|i| i.parent.is_none()).map(|i| i.directory.clone())
+                .collect::<std::collections::HashSet<_>>();
+            s.sidebar_inbox.branches.observe(server, dirs);
+            s.sidebar_inbox.branches.project_sessions = Some(stamp);
+            return true;
+        }
+        !s.sidebar_inbox.branches.landed.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
     /// Monotonic `(instance_id, version)` bumped whenever a resolved `Branch::Ok(_)` entry changes.
     pub(crate) fn version(&self) -> (u64, u64) {
         (self.id, self.version)

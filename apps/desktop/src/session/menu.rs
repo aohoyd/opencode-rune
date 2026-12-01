@@ -51,8 +51,18 @@ impl SessionMenuHost for App {
 
     fn session(&self, id: &str) -> Option<&SessionInfo> {
         App::session(self, id)
+            .or_else(|| self.inbox_archived().iter().find(|info| info.id == id))
             .or_else(|| self.kernel.slots.get(&crate::home_search::HOME_SEARCH).project_sessions.session(id))
     }
+
+    fn hide_archived(&mut self, ids: &[String]) {
+        let server = crate::servers::runtime::active(self).clone();
+        if let Some(archive) = self.sidebar_inbox.archives.get_mut(&server) {
+            archive.list.retain(|info| !ids.contains(&info.id));
+        }
+    }
+
+    fn restore_archived(&mut self, info: &SessionInfo) { self.inbox_file(info.clone()); }
 
     fn transcript(&self, id: &str) -> Option<&Transcript> {
         self.transcripts.get(id)

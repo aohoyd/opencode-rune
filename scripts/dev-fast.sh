@@ -16,6 +16,7 @@ if [ "${OPENCODE_DEV_OFFICE:-0}" = "1" ]; then
   FEATURES="knobs,office"
 fi
 
+cargo build --locked --manifest-path apps/agent-engine/Cargo.toml --target-dir apps/agent-engine/target
 exec cargo run \
   --profile dev-fast \
   -p opencode-desktop \

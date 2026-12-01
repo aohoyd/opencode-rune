@@ -226,6 +226,7 @@ fn dispatch(host: &mut dyn SessionMenuHost, event: Event, tx: &mut Tx) {
             Effect::Hide(server, ids) => {
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
+                    h.hide_archived(&ids);
                     if let Some(sessions) = h.sessions_mut() {
                         sessions.retain(|s| !ids.iter().any(|id| id == &s.id));
                     }
@@ -259,7 +260,8 @@ fn unhide(host: &mut dyn SessionMenuHost, server: &ServerKey, hidden: Vec<Sessio
     if hidden.is_empty() {
         return;
     }
-    let missing: Vec<SessionInfo> = hidden.into_iter().filter(|h| host.session(&h.id).is_none()).collect();
+    for info in hidden.iter().filter(|info| info.archived.is_some()) { host.restore_archived(info); }
+    let missing: Vec<SessionInfo> = hidden.into_iter().filter(|h| !host.sessions().iter().any(|info| info.id == h.id)).collect();
     if !missing.is_empty()
         && let Some(sessions) = host.sessions_mut()
     {
@@ -278,6 +280,7 @@ pub(crate) fn sent_event(host: &mut dyn SessionMenuHost, event: SentEvent, why: 
                 tx.instant();
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
+                    h.hide_archived(&gone);
                     if let Some(sessions) = h.sessions_mut() {
                         sessions.retain(|s| !gone.iter().any(|id| id == &s.id));
                     }

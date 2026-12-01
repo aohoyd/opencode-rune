@@ -261,11 +261,12 @@ impl ComposerState {
 /// The prompt's name and the suggestion row it names, for a screen reader: built only while one
 /// reads the window, so a keystroke without one makes nothing for them.
 fn named_prompt<S: ComposerHost>(s: &S, prompt: El) -> El {
+    let prompt = prompt.label_static(opencode_i18n::t!("ui.promptInput.label"));
     if !s.assistive() {
         return prompt;
     }
     // Nothing highlighted names no row.
-    prompt.label_static(opencode_i18n::t!("ui.promptInput.label")).active_descendant(s.composer_active_option().unwrap_or_default())
+    prompt.active_descendant(s.composer_active_option().unwrap_or_default())
 }
 pub trait ComposerHost: TimelineHost {
     fn composer_edit(&self) -> &TextEdit;

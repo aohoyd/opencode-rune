@@ -746,6 +746,8 @@ impl App {
         };
         let dir = start_location::resolve(self, here);
         if home && dir.is_none() {
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::session::agents::choose_folder(self, tx);
             return;
         }
         self.close_settings();

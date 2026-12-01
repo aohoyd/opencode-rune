@@ -159,7 +159,7 @@ choice! {
     /// keeping the variant preserves a saved `"projects"` value until the user picks a new option
     /// (its label, never offered, is Home's `home.projects`: official dropped the old one)
     /// while [`Organize::effective`] resolves it to Consolidated (local/dev) or Customize.
-    Organize { List => "list", "settings.experimental.sidebarOrganize.list", Projects => "projects", "home.projects", Customize => "customize", "settings.experimental.sidebarOrganize.customize", Recent => "recent", "settings.experimental.sidebarOrganize.recent", Consolidated => "consolidated", "settings.experimental.sidebarOrganize.consolidated" } default List
+    Organize { ProjectPanel => "projectPanel", "home.projects", List => "list", "settings.experimental.sidebarOrganize.list", Projects => "projects", "home.projects", Customize => "customize", "settings.experimental.sidebarOrganize.customize", Recent => "recent", "settings.experimental.sidebarOrganize.recent", Consolidated => "consolidated", "settings.experimental.sidebarOrganize.consolidated" } default List
 }
 
 impl Organize {
@@ -172,9 +172,9 @@ impl Organize {
     pub fn options() -> &'static [Organize] {
         let channel = crate::build_channel();
         if !cfg!(target_arch = "wasm32") && (matches!(channel, "local" | "dev") || channel.starts_with("pr-")) {
-            &[Organize::List, Organize::Customize, Organize::Recent, Organize::Consolidated]
+            &[Organize::List, Organize::ProjectPanel, Organize::Customize, Organize::Recent, Organize::Consolidated]
         } else {
-            &[Organize::List, Organize::Customize]
+            &[Organize::List, Organize::ProjectPanel, Organize::Customize]
         }
     }
 

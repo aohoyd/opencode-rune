@@ -71,7 +71,17 @@ impl PickerHost for App {
     fn picker_search_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         self.shortcut(ev, tx)
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_extra_variants(&self,key:&str)->Option<Vec<String>> { crate::session::agents::variants(self,key) }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_model_rows(&self, rows: Vec<Item>) -> Vec<Item> { crate::session::agents::rows(self, rows) }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_model_override(&self)->Option<ModelRef> { crate::session::agents::model(self) }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_choose_model(&mut self,key:&str,effort:Option<&str>)->bool { crate::session::agents::pick(self,key,effort) }
     fn picker_model_opening(&mut self, tx: &mut Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::session::agents::opening(self);
         crate::plugin_host::notify_picker_opening(self, Kind::Model, tx);
         let dir = match &*self.route {
             Route::Session { id, .. } => self.session(id).map(|s| s.directory.clone()).filter(|d| !d.is_empty()),
@@ -162,6 +172,8 @@ impl PickerHost for App {
         }
     }
     fn picker_open_unpaid(&mut self, tx: &mut Tx) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::local(self) && (self.picker_draft() || crate::session::agents::model(self).is_some()) { return false; }
         crate::connect::unpaid::open(self, tx);
         true
     }

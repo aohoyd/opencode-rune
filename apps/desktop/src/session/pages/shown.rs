@@ -95,7 +95,9 @@ impl crate::App {
         }
     }
 
-    pub(crate) fn reload_session(&self, id: &str) {
+    pub(crate) fn reload_session(&mut self, id: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::read_history(self, id) { return; }
         if self.queue.starts.has(id) { return; }
         let crate::Source::Live { requests: Some(r), .. } = &*self.source else { return };
         match &self.pages.pool {
@@ -129,6 +131,8 @@ impl crate::App {
     /// Reads session `id`'s newest page on the speculative lane, as launch warms the newest
     /// sessions: no one is near it, so nothing else starts for it.
     pub fn prefetch_page(&self, id: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::owns(self, id) { return; }
         if self.queue.starts.has(id) { return; }
         if let Some(pages) = &self.pages.pool { pages.request(self.page_key(id), false); }
     }
@@ -149,6 +153,8 @@ impl crate::App {
     }
 
     pub fn open_page(&mut self, id: &str, tx: &mut rune::Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::read_history(self, id) { return; }
         if self.queue.starts.has(id) { return; }
         if !self.transcripts.contains_key(id) { let srv = self.pages.server().to_owned(); self.pages.histories.forget(&srv, id); self.pages.gaps.remove(id); self.pages.remove_bridge(id); self.pages.cursor_recovered.remove(id); }
         let Some(pages) = &self.pages.pool else { return };
@@ -182,6 +188,8 @@ impl crate::App {
     }
 
     pub fn begin_open(&mut self, id: &str, tx: &mut rune::Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::open_session(self, id, tx) { return; }
         self.close_picker(false);
         crate::subagents::shells::set_open(self, false);
         *self.kernel.slots.get_mut(&crate::todos::TODO_OPEN) = false;

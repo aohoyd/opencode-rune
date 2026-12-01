@@ -13,6 +13,8 @@ use crate::{App, Route, Source};
 
 /// Binds desktop's plugin MCP tool catalog and generation counter once per process.
 pub fn init() {
+    #[cfg(not(target_arch = "wasm32"))]
+    ext_local::configure(crate::session::agents::delegation::tools());
     tools::configure(tools::ToolsProvider {
         catalog: crate::plugin_host::mcp_tools,
         generation: crate::plugin_host::mcp_tools_generation,
@@ -166,6 +168,8 @@ impl RuneMcpHost for App {
     }
 
     fn dispatch_mcp_call(&mut self, session_id: &str, call: McpCall, tx: &mut Tx) -> Option<McpCall> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let call = crate::session::agents::delegation::dispatch(self, call)?;
         crate::plugin_host::mcp_call(self, session_id, call, tx)
     }
 

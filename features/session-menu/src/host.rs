@@ -74,6 +74,8 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     fn session(&self, id: &str) -> Option<&SessionInfo> {
         self.sessions().iter().find(|s| s.id == id)
     }
+    fn hide_archived(&mut self, _ids: &[String]) {}
+    fn restore_archived(&mut self, _info: &SessionInfo) {}
     /// Loaded transcript for session `id` on the currently checked-out server, if available.
     fn transcript(&self, id: &str) -> Option<&Transcript> {
         let _ = id;

@@ -693,6 +693,8 @@ impl crate::App {
             if bounded && (shown >= 1 || seen >= 32 || (seen > 0 && started.elapsed() >= Duration::from_millis(3))) { tx.wake_after(Duration::ZERO); break; }
             let Some((epoch, result)) = self.pages.pool.as_ref().and_then(|p| p.results.try_recv().ok()) else { break };
             seen += 1;
+            #[cfg(not(target_arch = "wasm32"))]
+            if crate::session::agents::owns(self, match &result { Ok(page) => &page.key.id, Err((key, ..)) => &key.id }) { continue; }
             let taken = result.as_ref().ok().is_some_and(|p| self.pages.pool.as_ref().is_some_and(|pool| pool.consume_taken(p)));
             if epoch != current_epoch { changed |= self.discard_obsolete_page(result, tx); continue; }
             // A late speculative response cannot rewind a transcript reconciled by an

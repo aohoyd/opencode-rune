@@ -10,6 +10,7 @@ use crate::{App, Route, TabStatus};
 pub(crate) enum NavSurface {
     Narrow,
     Inbox,
+    ProjectPanel,
     Customize,
     Recent,
     ConsolidatedList,
@@ -586,6 +587,7 @@ impl App {
         match self.tab_layout() {
             crate::layout_state::TabLayout::Inbox => NavSurface::Inbox,
             crate::layout_state::TabLayout::Vertical => match self.settings.sidebar_organize.effective() {
+                crate::settings::Organize::ProjectPanel => NavSurface::ProjectPanel,
                 crate::settings::Organize::Customize => NavSurface::Customize,
                 crate::settings::Organize::Recent => NavSurface::Recent,
                 crate::settings::Organize::Consolidated if self.settings.navigation() == crate::settings::Navigation::List => {
@@ -647,7 +649,7 @@ impl App {
             NavSurface::Sections => crate::tabs::sections::visible_uids(self).unwrap_or_else(plain),
             NavSurface::NewNavSessions => crate::shell::navigation::list::visible_uids(self),
             NavSurface::NewNavTabs => crate::shell::navigation::tabs::visible_uids(self),
-            NavSurface::Narrow | NavSurface::PlainTabs => plain(),
+            NavSurface::ProjectPanel | NavSurface::Narrow | NavSurface::PlainTabs => plain(),
         }
     }
 

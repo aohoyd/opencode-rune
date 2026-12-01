@@ -48,7 +48,7 @@ bundled_cli=""
 unexpected=""
 while IFS= read -r path; do
   case "$path" in
-    Contents/MacOS/opencode-desktop) ;;
+    Contents/MacOS/opencode-desktop | Contents/MacOS/opencode-agent-engine) ;;
     Contents/Resources/opencode-cli) bundled_cli="$path" ;;
     Contents/Frameworks/*.dylib)
       if [ "${path#Contents/Frameworks/}" = "${path##*/}" ]; then dylibs+=("$path"); else unexpected+=" $path"; fi
@@ -74,6 +74,7 @@ done
 if [ -n "$bundled_cli" ]; then
   sign --entitlements "$release/opencode-rune-cli.entitlements" "$app/$bundled_cli"
 fi
+sign "$app/Contents/MacOS/opencode-agent-engine"
 sign --entitlements "$release/opencode-rune.entitlements" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 

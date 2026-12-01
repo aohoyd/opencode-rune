@@ -71,8 +71,14 @@ pub(super) fn composer_dock_with(s: &App, p: &Pal, inputs: impl std::hash::Hash)
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
+        // Native harness children are resumable user conversations. OpenCode subagents use
+        // the official dock-only layout (packages/app/src/session/composer/session-composer-region.tsx).
+        #[cfg(not(target_arch = "wasm32"))]
+        let native_child=matches!(&*s.route, Route::Session{id,..} if crate::session::agents::owns(s,id));
+        #[cfg(target_arch = "wasm32")]
+        let native_child=false;
         if let Route::Session { id, .. } = &*s.route
-            && s.session(id).is_some_and(|i| i.parent.is_some())
+            && !native_child && s.session(id).is_some_and(|i| i.parent.is_some())
         {
             let dock = session_view::composer::request_dock(s, p).map(|el| el.mb(8.0));
             let status = crate::subagents::reply::status_line(s, p, id);

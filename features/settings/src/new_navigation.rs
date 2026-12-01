@@ -449,7 +449,7 @@ pub fn seed(
                 next.show = ShowWindow::Week;
                 next.row_actions = Vec::new();
             }
-            Organize::Customize => {
+            Organize::Customize | Organize::ProjectPanel => {
                 next.mode = NavMode::Sessions;
                 next.group_by = GroupBy::Project;
             }

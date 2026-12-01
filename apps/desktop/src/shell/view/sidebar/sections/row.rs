@@ -154,6 +154,7 @@ fn build_pill(
                 .child(session_view::style::hover_reveal(close).instant_changes())))
         }
     }).flatten();
+    let archive = (!preview_only && !draft && !is_editing && drag_count.is_none()).then(|| crate::view::tab_strip::archive_button(p, &target, raw_mark)).flatten();
     let fill = if active || lifted {
         p.pressed
     } else if marked {
@@ -184,7 +185,8 @@ fn build_pill(
         .children(super::look::tick(s, p, picked && !active))
         .child(el().size(16.0, 16.0).center().a11y_hidden().child(avatar))
         .child(title)
-        .children(tail);
+        .children(tail)
+        .children(archive.map(|b| b.pin(None, Some(4.0), Some(25.0), None)));
     pill = if lifted {
         pill.motion(super::GLIDE).elevate(p.floating)
     } else {

@@ -321,6 +321,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
     };
     let editing = crate::session_menu_view::field(s, p, &target, UI_MED);
     let is_editing = editing.is_some();
+    let archive = (!draft && !is_editing).then(|| crate::view::tab_strip::archive_button(p, &target, mark)).flatten();
     let ink = if active || mark.is_some() { p.text } else { p.muted };
     let make_title = || text(face.title.clone()).font(UI).color(ink).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto);
     let title_el = match editing {
@@ -436,7 +437,8 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         })
         .child(el().size(16.0, 16.0).center().child(avatar))
         .child(title_el)
-        .children(tail);
+        .children(tail)
+        .children(archive.map(|b|b.pin(None,Some(4.0),Some(25.0),None)));
 
     if let Some((color, _)) = combine {
         let c = tint(color, p.dark);

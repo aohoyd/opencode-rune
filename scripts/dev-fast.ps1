@@ -21,6 +21,8 @@ $features = if ($Office -or $env:OPENCODE_DEV_OFFICE -eq '1') { 'knobs,office' }
 
 Push-Location $root
 try {
+  & cargo build --locked --manifest-path apps/agent-engine/Cargo.toml --target-dir apps/agent-engine/target
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   & cargo run --profile dev-fast -p opencode-desktop --no-default-features --features $features '--' --live --plugin-hot @Args
   exit $LASTEXITCODE
 } finally {
