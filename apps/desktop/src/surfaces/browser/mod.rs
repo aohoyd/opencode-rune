@@ -33,6 +33,8 @@ pub mod poll;
 #[cfg(not(target_arch = "wasm32"))]
 mod preview_pool;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod profile;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod prompts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod residency;
@@ -280,6 +282,7 @@ mod native {
             self.workspace_panes.browser.overlay.set_waker(waker.clone());
             self.workspace_panes.browser.host.set_waker(waker);
             self.workspace_panes.browser.host.set_shell_shortcut(claims_app_shortcut);
+            self.workspace_panes.browser.host.set_default_profile_resolver(super::profile::profile_dir_for);
             // The last tab's close leaves the engine up for its idle minute, so a page opened again skips its start.
             self.workspace_panes.browser.host.set_keep_engine(true);
             // The levels live in `plugin.browser` (Desktop's browser plugin namespace); a change goes behind like any other.

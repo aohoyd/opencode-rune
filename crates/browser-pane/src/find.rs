@@ -878,7 +878,7 @@ impl crate::BrowserHost {
             if !lmeta.is_file() || is_reparse_or_symlink(&lmeta) {
                 return None;
             }
-            let profile = std::fs::canonicalize(crate::profile::for_spawn(self.profile_dir.as_deref())?).ok()?;
+            let profile = std::fs::canonicalize(self.engine_profile_dir()?).ok()?;
             let path = std::fs::canonicalize(&file.path).ok()?;
             let folder = path.parent()?;
             let tab_dir = folder.parent()?;

@@ -12,7 +12,6 @@ use crate::installer::{self, EngineStatus, Fault};
 use crate::mach_pipe::MachReceiver;
 use crate::machine::{ConnectOrigin, EngineEffect, EngineEvent};
 use crate::prefetch::Mode;
-use crate::profile;
 use crate::transport::{Link, UnixStream, spawn_and_attach, wire_stream};
 
 #[cfg(target_os = "macos")]
@@ -185,7 +184,7 @@ impl BrowserHost {
                 return;
             }
         };
-        let profile = profile::for_spawn(self.profile_dir.as_deref());
+        let profile = self.engine_profile_dir();
         self.record_launched_extensions();
         let extension_args = self.startup_extension_args();
         let link = Link {

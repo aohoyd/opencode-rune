@@ -21,9 +21,7 @@ use crate::mach_pipe::MachReceiver;
 use crate::machine::UpdateCheck;
 use crate::machine::{EngineCaps, EngineEffect, EngineEvent, SharedEngine};
 use crate::site_zoom::{SiteZoom, site_of};
-use crate::protocol::{
-    CursorKind, DownloadFile, EngineMsg, HostMsg, PickedElement, TabSnapshot, pack_mods,
-};
+use crate::protocol::{CursorKind, DownloadFile, EngineMsg, HostMsg, PickedElement, TabSnapshot, pack_mods};
 
 #[derive(Clone, Debug)]
 pub struct BrowserTab {
@@ -172,6 +170,8 @@ pub struct BrowserHost {
     pub(crate) socket_override: Option<PathBuf>,
     #[cfg_attr(not(feature = "engine"), allow(dead_code))]
     pub(crate) profile_dir: Option<PathBuf>,
+    #[cfg(feature = "engine")]
+    pub(crate) default_profile: Option<crate::profile::DefaultProfile>,
     /// Capabilities advertised by the running (or last run) engine's `Ready`.
     pub(crate) caps: EngineCaps,
     next_tab_id: u64,
@@ -270,6 +270,8 @@ impl BrowserHost {
             shell_shortcut: None,
             socket_override: None,
             profile_dir: None,
+            #[cfg(feature = "engine")]
+            default_profile: None,
             caps: EngineCaps::Unknown,
             next_tab_id: 1,
             next_req_id: 1,
