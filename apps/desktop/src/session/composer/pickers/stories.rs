@@ -49,7 +49,7 @@ fn open(s: &mut App, _: &mut Play<App>) {
         ]));
         s.open_picker(Kind::Agent);
     } else if s.fixture_run.variant == 1 {
-        for (kind, key) in [(Kind::Agent, "toggle/plan"), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
+        for (kind, key) in [(Kind::Agent, session_view::pickers::plan::KEY), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
             s.open_picker(kind);
             s.choose_picker(key);
         }

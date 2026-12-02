@@ -402,7 +402,7 @@ pub trait PickerHost: ComposerHost {
                 // Picking the agent already shown changes nothing (`selection-machine.ts`
                 // `editSelection`).
                 if selected.agent == key { return true; }
-                if key == "plan" { pk.previous_agent.insert(session.clone(), selected.agent.clone()); }
+                super::plan::remember(pk, &session, &selected.agent, key);
                 // In an open session the agent it leaves keeps the model and effort it showed,
                 // for when it is picked again (`selection-machine.ts` `editSelection`). A draft
                 // keeps only a model that was picked for the agent, which the pick remembered
@@ -477,7 +477,7 @@ pub trait PickerHost: ComposerHost {
         }
         if kind == Kind::Agent && self.picker_mode_rows().is_some() {
             if !self.picker_mode_choose(key) { return; }
-            if key == "toggle/plan" { return; }
+            if super::plan::is_toggle(key) { return; }
         } else if !self.apply_selection_for(kind, key) { return; }
         tx.color_motion(rune::Spring::NONE);
         self.close_picker_with(menu::CloseReason::Picked, tx);

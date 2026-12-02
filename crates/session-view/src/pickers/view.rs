@@ -334,6 +334,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
     let mut group = "";
     for item in &items {
         let is_add = kind == Kind::Project && item.key == ADD_PROJECT_KEY;
+        let plan_toggle = kind == Kind::Agent && super::plan::is_toggle(&item.key);
         if !is_add && !item.group.is_empty() && item.group != group {
             let heading = if item.heading.is_empty() { item.group.as_str() } else { item.heading.as_str() };
             list.header(p, format!("group-{}", item.group), heading);
@@ -344,8 +345,8 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         let mut o = Opt::new(format!("option-{key}"), item.label.clone()).active(is_active).checked(!is_add && item.key == selected);
         if kind == Kind::Agent {
             o = o.checked(s.picker_mode_checked(&key));
-            if key == "toggle/plan" {
-                o = o.role("menuitemcheckbox").checked(false).trailing(plan_switch(s, p));
+            if plan_toggle {
+                o = o.role("menuitemcheckbox").checked(false).trailing(super::plan::switch(s, p));
             }
             if !item.note.is_empty() { o = o.after(text(item.note.clone()).font(UI).color(p.muted).truncate()); }
         }
@@ -369,7 +370,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         .focusable(true)
         .tab_index(-1)
         .no_focus_ring();
-        if is_add || kind == Kind::Agent && item.key == "toggle/plan" {
+        if is_add || plan_toggle {
             footer = Some(row);
         } else {
             list.option(row, is_active);
@@ -387,12 +388,4 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         menu = menu.child(col().key("picker-footer").w_full().padding(MENU.inset).child(add_row));
     }
     pop::place(s.knobs(), menu, kind.key(), Side::Top, Align::Start, 6.0)
-}
-
-
-pub(super) fn plan_switch<S: PickerHost>(s: &S, p: &Pal) -> El {
-    rune_kit::Switch::new(s.picker_mode_checked("toggle/plan"))
-        .web().label(opencode_i18n::t!("rune.composer.access.plan")).hide_label()
-        .on_toggle_tx(|s: &mut S, tx| s.choose_picker_tx("toggle/plan", tx))
-        .build(crate::palette::kit(p))
 }
