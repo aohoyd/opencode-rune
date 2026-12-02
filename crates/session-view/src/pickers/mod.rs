@@ -18,6 +18,7 @@ pub mod flyout;
 pub mod go_badge;
 pub mod go_meter;
 mod host;
+mod model_order;
 pub mod hover;
 pub mod manage;
 pub use opencode_ui::provider_mark as mark;

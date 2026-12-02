@@ -1,6 +1,9 @@
 //! Sessions, Models, Server (its cached reads and events; requests are in `net`), Servers and
 //! Theme: what a render reads of the app's data.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod native_usage;
+
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -327,6 +330,8 @@ pub(super) fn session_version_with(
         ),
     )
         .hash(&mut h);
+    #[cfg(not(target_arch = "wasm32"))]
+    native_usage::hash(app, info, &mut h);
     // The Context tab lists the inbox's waiting input too.
     messages_version_for(app, Some(info.updated), t, id).hash(&mut h);
     h.finish()
@@ -461,7 +466,7 @@ fn build_session(app: &App, id: &str) -> Option<spec::Session> {
     };
     let model = info.model.as_deref();
     let has_model = model.is_some_and(|m| !m.id.is_empty());
-    Some(spec::Session {
+    let mut session = spec::Session {
         id: info.id.to_string(),
         server_id: server_id(crate::servers::runtime::active(app)),
         directory: info.directory.clone(),
@@ -487,7 +492,11 @@ fn build_session(app: &App, id: &str) -> Option<spec::Session> {
         messages: t.map(|t| t.total_message_count() as i64),
         last_error_status: last_error_status(t).map(i64::from),
         status,
-    })
+        ..Default::default()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    native_usage::write(&mut session, app, info);
+    Some(session)
 }
 
 fn server(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
