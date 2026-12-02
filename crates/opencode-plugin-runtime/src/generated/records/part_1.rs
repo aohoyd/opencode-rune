@@ -13,6 +13,24 @@ use rune_psychoscript::{Data, JsError, JsResult};
 use crate::bindings::{EncodeData, EncodeVal};
 use crate::js::record;
 
+/// Static property keys for `AllowanceWindow` (zero dynamic key interning).
+pub mod allowance_window {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_LABEL: Key = Key::new("label");
+    pub const KEY_USED: Key = Key::new("used");
+}
+
+impl EncodeVal for spec::AllowanceWindow {
+    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
+        let v_label = self.label.encode_val(ctx);
+        let v_used = self.used.encode_val(ctx);
+        record(ctx, 2, |out| {
+            out.key_val(allowance_window::KEY_LABEL, v_label);
+            out.key_val(allowance_window::KEY_USED, v_used);
+        })
+    }
+}
+
 /// Static property keys for `AudioInputDevice` (zero dynamic key interning).
 pub mod audio_input_device {
     use rune_psychoscript::bridge::Key;
@@ -395,39 +413,6 @@ impl EncodeVal for spec::LocaleInfo {
             out.key_val(locale_info::KEY_TAG, v_tag);
             out.key_val(locale_info::KEY_NAME, v_name);
             out.key_val(locale_info::KEY_DIRECTION, v_direction);
-        })
-    }
-}
-
-/// Static property keys for `ModelEntry` (zero dynamic key interning).
-pub mod model_entry {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_PROVIDER_ID: Key = Key::new("providerId");
-    pub const KEY_MODEL_ID: Key = Key::new("modelId");
-    pub const KEY_NAME: Key = Key::new("name");
-    pub const KEY_PROVIDER_NAME: Key = Key::new("providerName");
-    pub const KEY_INTEGRATION: Key = Key::new("integration");
-    pub const KEY_FREE: Key = Key::new("free");
-    pub const KEY_PAID: Key = Key::new("paid");
-}
-
-impl EncodeVal for spec::ModelEntry {
-    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
-        let v_provider_id = self.provider_id.encode_val(ctx);
-        let v_model_id = self.model_id.encode_val(ctx);
-        let v_name = self.name.encode_val(ctx);
-        let v_provider_name = self.provider_name.map(|v| v.encode_val(ctx));
-        let v_integration = self.integration.map(|v| v.encode_val(ctx));
-        let v_free = self.free.encode_val(ctx);
-        let v_paid = self.paid.encode_val(ctx);
-        record(ctx, 7, |out| {
-            out.key_val(model_entry::KEY_PROVIDER_ID, v_provider_id);
-            out.key_val(model_entry::KEY_MODEL_ID, v_model_id);
-            out.key_val(model_entry::KEY_NAME, v_name);
-            if let Some(v) = v_provider_name { out.key_val(model_entry::KEY_PROVIDER_NAME, v); }
-            if let Some(v) = v_integration { out.key_val(model_entry::KEY_INTEGRATION, v); }
-            out.key_val(model_entry::KEY_FREE, v_free);
-            out.key_val(model_entry::KEY_PAID, v_paid);
         })
     }
 }

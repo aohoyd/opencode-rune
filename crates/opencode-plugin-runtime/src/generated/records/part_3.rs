@@ -13,6 +13,38 @@ use rune_psychoscript::{Data, JsError, JsResult};
 use crate::bindings::{EncodeData, EncodeVal};
 use crate::js::record;
 
+/// Static property keys for `ServerPluginInfo` (zero dynamic key interning).
+pub mod server_plugin_info {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_ID: Key = Key::new("id");
+    pub const KEY_LABEL: Key = Key::new("label");
+    pub const KEY_SOURCE: Key = Key::new("source");
+    pub const KEY_TARGET: Key = Key::new("target");
+    pub const KEY_VERSION: Key = Key::new("version");
+    pub const KEY_OUTDATED: Key = Key::new("outdated");
+    pub const KEY_UPDATING: Key = Key::new("updating");
+    pub const KEY_STATE: Key = Key::new("state");
+    pub const KEY_ERROR: Key = Key::new("error");
+    pub const KEY_FEATURES: Key = Key::new("features");
+}
+
+impl EncodeData for spec::ServerPluginInfo {
+    fn encode_data(self) -> Data {
+        let mut out = BTreeMap::new();
+        out.insert(server_plugin_info::KEY_ID.as_str().to_owned(), self.id.encode_data());
+        out.insert(server_plugin_info::KEY_LABEL.as_str().to_owned(), self.label.encode_data());
+        out.insert(server_plugin_info::KEY_SOURCE.as_str().to_owned(), self.source.encode_data());
+        if let Some(v) = self.target { out.insert(server_plugin_info::KEY_TARGET.as_str().to_owned(), v.encode_data()); }
+        if let Some(v) = self.version { out.insert(server_plugin_info::KEY_VERSION.as_str().to_owned(), v.encode_data()); }
+        out.insert(server_plugin_info::KEY_OUTDATED.as_str().to_owned(), self.outdated.encode_data());
+        if let Some(v) = self.updating { out.insert(server_plugin_info::KEY_UPDATING.as_str().to_owned(), v.encode_data()); }
+        out.insert(server_plugin_info::KEY_STATE.as_str().to_owned(), self.state.encode_data());
+        if let Some(v) = self.error { out.insert(server_plugin_info::KEY_ERROR.as_str().to_owned(), v.encode_data()); }
+        out.insert(server_plugin_info::KEY_FEATURES.as_str().to_owned(), self.features.encode_data());
+        Data::Map(out)
+    }
+}
+
 /// Static property keys for `Session` (zero dynamic key interning).
 pub mod session {
     use rune_psychoscript::bridge::Key;
@@ -28,6 +60,9 @@ pub mod session {
     pub const KEY_VERSION: Key = Key::new("version");
     pub const KEY_MESSAGES_VERSION: Key = Key::new("messagesVersion");
     pub const KEY_COST: Key = Key::new("cost");
+    pub const KEY_CONTEXT_TOKENS: Key = Key::new("contextTokens");
+    pub const KEY_CONTEXT_WINDOW: Key = Key::new("contextWindow");
+    pub const KEY_ALLOWANCES: Key = Key::new("allowances");
     pub const KEY_USAGE: Key = Key::new("usage");
     pub const KEY_USAGE_PROVIDER_ID: Key = Key::new("usageProviderId");
     pub const KEY_USAGE_MODEL_ID: Key = Key::new("usageModelId");
@@ -57,6 +92,9 @@ impl EncodeVal for spec::Session {
         let v_version = self.version.encode_val(ctx);
         let v_messages_version = self.messages_version.encode_val(ctx);
         let v_cost = self.cost.encode_val(ctx);
+        let v_context_tokens = self.context_tokens.map(|v| v.encode_val(ctx));
+        let v_context_window = self.context_window.map(|v| v.encode_val(ctx));
+        let v_allowances = self.allowances.map(|v| v.encode_val(ctx));
         let v_usage = self.usage.map(|v| v.encode_val(ctx));
         let v_usage_provider_id = self.usage_provider_id.map(|v| v.encode_val(ctx));
         let v_usage_model_id = self.usage_model_id.map(|v| v.encode_val(ctx));
@@ -70,7 +108,7 @@ impl EncodeVal for spec::Session {
         let v_messages = self.messages.map(|v| v.encode_val(ctx));
         let v_last_error_status = self.last_error_status.map(|v| v.encode_val(ctx));
         let v_status = self.status.map(|v| v.encode_val(ctx));
-        record(ctx, 25, |out| {
+        record(ctx, 28, |out| {
             out.key_val(session::KEY_ID, v_id);
             out.key_val(session::KEY_SERVER_ID, v_server_id);
             out.key_val(session::KEY_DIRECTORY, v_directory);
@@ -83,6 +121,9 @@ impl EncodeVal for spec::Session {
             out.key_val(session::KEY_VERSION, v_version);
             out.key_val(session::KEY_MESSAGES_VERSION, v_messages_version);
             out.key_val(session::KEY_COST, v_cost);
+            if let Some(v) = v_context_tokens { out.key_val(session::KEY_CONTEXT_TOKENS, v); }
+            if let Some(v) = v_context_window { out.key_val(session::KEY_CONTEXT_WINDOW, v); }
+            if let Some(v) = v_allowances { out.key_val(session::KEY_ALLOWANCES, v); }
             if let Some(v) = v_usage { out.key_val(session::KEY_USAGE, v); }
             if let Some(v) = v_usage_provider_id { out.key_val(session::KEY_USAGE_PROVIDER_ID, v); }
             if let Some(v) = v_usage_model_id { out.key_val(session::KEY_USAGE_MODEL_ID, v); }

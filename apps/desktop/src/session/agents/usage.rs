@@ -8,8 +8,9 @@ use opencode_kernel::Slot;
 use opencode_kit::model::SessionInfo;
 use rune::Tx;
 use serde::Deserialize;
+use serde_json::Value;
 
-use super::{Harness, STATE, connection, managed, owns};
+use super::{Harness, STATE, connection, owns, owns_or_fixture};
 use crate::App;
 
 #[derive(Clone, Deserialize, PartialEq)]
@@ -37,7 +38,7 @@ struct Cooldown {
 enum Probe {
     #[default]
     Idle,
-    Reading(Vec<rune::Waker>, Option<Cooldown>),
+    Reading { listeners: Vec<rune::Waker>, cooldown: Option<Cooldown>, windows: Vec<Window> },
     Ready(Vec<Window>, Instant),
     Backoff(Cooldown),
 }
@@ -62,7 +63,7 @@ impl Probe {
         match event {
             Event::Read { refresh, wake, now } => {
                 let cooldown = match self {
-                    Self::Reading(listeners, _) => {
+                    Self::Reading { listeners, .. } => {
                         if let Some(w) = wake
                             && !listeners.iter().any(|old| Arc::ptr_eq(old, &w))
                         {
@@ -80,11 +81,15 @@ impl Probe {
                     _ => None,
                 };
                 let blocked = cooldown.as_ref().and_then(|wait| wait.login.clone());
-                *self = Self::Reading(wake.into_iter().collect(), cooldown);
+                let windows = match self {
+                    Self::Ready(windows, _) => std::mem::take(windows),
+                    _ => Vec::new(),
+                };
+                *self = Self::Reading { listeners: wake.into_iter().collect(), cooldown, windows };
                 Effect::Start(blocked)
             }
             Event::Received(reply, now) => {
-                let Self::Reading(listeners, cooldown) = self else {
+                let Self::Reading { listeners, cooldown, .. } = self else {
                     return Effect::None;
                 };
                 let wake = Effect::Notify(std::mem::take(listeners));
@@ -122,9 +127,29 @@ pub(crate) fn load_fixture(app: &mut App, allowances: &serde_json::Value) {
     }
 }
 
+const CONTEXT: &str = "runeAgentContext";
+
+pub(super) fn apply_context(app: &mut App, id: &str, event: &Value) {
+    if let Some(info) = app.sessions.iter_mut().find(|info| info.id == id) {
+        // Harness reports can update either field, including a zero after compaction.
+        let mut metadata = info.metadata.to_value();
+        let context = &mut metadata[CONTEXT];
+        for key in ["tokens", "window"] {
+            if let Some(n) = event[key].as_u64() {
+                context[key] = Value::from(n);
+            }
+        }
+        info.metadata = opencode_kit::model::SessionMetadata::from_value(metadata);
+    }
+}
+
+pub(crate) fn context(info: &SessionInfo) -> (Option<u64>, Option<u64>) {
+    let context = &info.metadata.to_value()[CONTEXT];
+    (context["tokens"].as_u64(), context["window"].as_u64())
+}
+
 pub(crate) fn windows<'a>(app: &'a App, info: &SessionInfo) -> Option<&'a [Window]> {
-    let fixture = matches!(*app.source, crate::Source::Fixture) && managed(&info.id);
-    if !(fixture || owns(app, &info.id)) || !matches!(info.agent.as_str(), "codex" | "claude-code")
+    if !owns_or_fixture(app, &info.id) || !matches!(info.agent.as_str(), "codex" | "claude-code")
     {
         return None;
     }
@@ -207,6 +232,7 @@ fn request(app: &mut App, tx: &mut Tx, harness: &'static str, refresh: bool) -> 
             tx.wake_after(until.saturating_duration_since(now));
             windows.as_slice()
         }
+        Probe::Reading { windows, .. } => windows.as_slice(),
         Probe::Backoff(wait) => {
             tx.wake_after(wait.until.saturating_duration_since(now));
             &[]

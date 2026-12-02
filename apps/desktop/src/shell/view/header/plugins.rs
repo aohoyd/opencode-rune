@@ -133,6 +133,8 @@ pub(crate) fn version(s: &App) -> u64 {
         rune::Tracked::version(&s.composer_ext.pickers.catalog),
     );
     let mut h = std::hash::DefaultHasher::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::session::agents::usage::version(s).hash(&mut h);
     (
         context_on,
         details_on,
@@ -205,6 +207,10 @@ pub(super) fn header_actions(
 // ---------------------------------------------------------------------------------------------
 // Native `context` usage ring trigger
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "../../../session/agents/header_usage.rs"]
+mod header_usage;
+
 fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> ContextUsage {
     let transcript = t.or_else(|| rune::Tracked::untracked(&s.transcripts).get(info.id.as_str()));
     let last = crate::plugin_host::services::session::last_usage_for(s, info, transcript);
@@ -252,7 +258,10 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         true
     };
 
-    ContextUsage { total, percent, cost, show_cost }
+    let usage = ContextUsage { total, percent, cost, show_cost };
+    #[cfg(not(target_arch = "wasm32"))]
+    let usage = header_usage::context(s, info, usage);
+    usage
 }
 
 fn context_button(
@@ -279,10 +288,15 @@ fn context_button(
     let lang = opencode_i18n::locale().id();
     let circle = compact_progress_circle(p, usage.percent.unwrap_or(0));
     let btn_key = scoped(scope, "context-usage");
+    #[cfg(not(target_arch = "wasm32"))]
+    let allowance = header_usage::allowance(s, p, info, lang);
+    #[cfg(target_arch = "wasm32")]
+    let allowance: Option<(String, El)> = None;
 
     if compact {
         let open = rune::Tracked::untracked(&s.plugins).overlay.popover_open("context", "usage");
         let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
+        let label = allowance.as_ref().map_or_else(|| label.to_string(), |(week, _)| format!("{label} · {week}"));
         let anchor_key = btn_key.clone();
         let mut btn = row()
             .key(btn_key)
@@ -295,10 +309,11 @@ fn context_button(
             .hover(p.hover)
             .press(p.pressed)
             .hover_motion(INSTANT, INSTANT)
-            .label(label.as_ref())
-            .help(label.as_ref())
+            .label(label.as_str())
+            .help(label.as_str())
             .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, tx))
             .child(circle);
+        if let Some((_, ring)) = allowance { btn = btn.child(ring); }
         if open {
             btn = btn.fill(p.pressed);
         }
@@ -354,7 +369,9 @@ fn context_button(
     };
     btn = btn.child(tokens_el);
 
-    if usage.show_cost {
+    if let Some((label, ring)) = allowance {
+        btn = btn.child(ring.ml(6.0)).help(label);
+    } else if usage.show_cost {
         let cost_val = (usage.cost * 100.0).round();
         let cost_key = scoped(scope, &format!("header-cost-{sid}"));
         match spacing {
@@ -466,14 +483,18 @@ fn toggle_context_popover(app: &mut App, anchor: &str, tx: &mut Tx) {
 /// Compact 16 px `ProgressCircle` (`view: 14`, `stroke: 1.5`, `pal.q.layer4` track + `pal.icon`
 /// arc), sharing `opencode_plugin_runtime::ui_nodes::ring_icons`'s ephemeral icon cache.
 fn compact_progress_circle(p: &Pal, percent: u32) -> El {
+    colored_circle(p.q.layer4, p.icon, percent)
+}
+
+fn colored_circle(track_color: rune::Color, arc_color: rune::Color, percent: u32) -> El {
     let (track, arc) = ring_icons(RING_VIEW, RING_STROKE, percent.min(100));
     let place = |e: El| e.pin(Some(0.0), Some(0.0), None, None);
     let mut out = el().size(RING_SIZE, RING_SIZE);
     if let Some(track) = track {
-        out = out.child(place(icon(track, RING_SIZE).color(p.q.layer4)));
+        out = out.child(place(icon(track, RING_SIZE).color(track_color)));
     }
     if let Some(arc) = arc {
-        out = out.child(place(icon(arc, RING_SIZE).color(p.icon)));
+        out = out.child(place(icon(arc, RING_SIZE).color(arc_color)));
     }
     out
 }
