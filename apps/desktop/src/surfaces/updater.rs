@@ -123,7 +123,7 @@ pub fn check_with_dialog(s: &mut App) {
         let guard = DialogGuard;
         let lang = opencode_i18n::locale().id();
         let msg = |key: &str, fallback: &str| {
-            crate::plugin_host::sources::builtin_message("updater", lang, key).unwrap_or(fallback).to_owned()
+            crate::plugin_host::sources::builtin_message("updater", lang, key).unwrap_or(fallback).replace("OpenCode", "Zerune")
         };
         let err_title = msg("dialog.checkFailed.title", "Update Error");
         let err_msg = msg("dialog.checkFailed.message", "Update check failed.");

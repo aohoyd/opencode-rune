@@ -132,7 +132,7 @@ pub fn hand_back_opencode() -> Option<String> {
     let path = format!(r"Software\Classes\{OPENCODE_SCHEME}");
     let command = CURRENT_USER.open(format!(r"{path}\shell\open\command")).ok()?.get_string("").ok()?;
     let program = PathBuf::from(command.trim_start().trim_start_matches('"').split('"').next().unwrap_or_default().trim());
-    let ours = program.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(EXE));
+    let ours = program.file_name().is_some_and(|n| n.eq_ignore_ascii_case(EXE) || n.eq_ignore_ascii_case(crate::LEGACY_EXE));
     if !ours && program.is_file() {
         return None;
     }

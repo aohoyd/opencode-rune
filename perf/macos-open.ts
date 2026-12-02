@@ -1,4 +1,4 @@
-// One launch of OpenCode (Rune) on macOS as the Dock and Finder start it (Launch Services: `open`), for
+// One launch of Zerune on macOS as the Dock and Finder start it (Launch Services: `open`), for
 // `strobe run`. strobe cannot spawn the app itself there (launchd does), so the numbers are the app's own launch
 // marks (`--launch-trace`, µs from the kernel's start time of the process), printed as `strobe:metric` lines.
 //
@@ -46,7 +46,7 @@ async function launch(bundle: string, root: string, extra: string[], quit: numbe
   rmSync(trace, { force: true })
   const args = ["--server", SERVER, "--launch-trace", trace, "--launch-trace-quit", String(quit), ...extra]
   const cmd = way === "child"
-    ? [join(bundle, "Contents", "MacOS", "opencode-desktop"), ...args]
+    ? [join(bundle, "Contents", "MacOS", "zerune"), ...args]
     : ["open", "-n", "-W", "-a", bundle, ...Object.entries(env).flatMap(([k, v]) => ["--env", `${k}=${v}`]), "--args", ...args]
   const p = Bun.spawn(cmd, { env: way === "child" ? env : { PATH: "/usr/bin:/bin", HOME: homedir() }, stdout: "ignore", stderr: "ignore", stdin: "ignore" })
   const timer = setTimeout(() => p.kill(9), 30_000)
@@ -56,7 +56,7 @@ async function launch(bundle: string, root: string, extra: string[], quit: numbe
   return JSON.parse(readFileSync(trace, "utf8").trim().split("\n").pop()!).marks_ns as Record<string, number>
 }
 
-const tpl = join(SCRATCH, "open-" + Bun.hash(bundleArg + ":" + Bun.file(join(bundleArg, "Contents", "MacOS", "opencode-desktop")).size).toString(16))
+const tpl = join(SCRATCH, "open-" + Bun.hash(bundleArg + ":" + Bun.file(join(bundleArg, "Contents", "MacOS", "zerune")).size).toString(16))
 if (profile !== "first" && !existsSync(join(tpl, "ready"))) {
   rmSync(tpl, { recursive: true, force: true })
   mkdirSync(tpl, { recursive: true })

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds OpenCode (Rune).app (anomaly.opencode-rune by default) into OUT, ad-hoc signed, for the
-# OpenCode (Rune) release and PR workflows. opencode-rune-sign-macos.sh signs it with the
+# Builds Zerune.app (anomaly.opencode-rune by default) into OUT, ad-hoc signed, for the
+# Zerune release and PR workflows. opencode-rune-sign-macos.sh signs it with the
 # Developer ID afterwards. Local dev installs (anomaly.opencode-rune.dev) use
 # apps/desktop/scripts/bundle.sh and are never touched here.
 #
@@ -8,8 +8,8 @@
 #
 # Environment:
 #   OPENCODE_RUNE_VERSION        (stamped into apps/desktop/Cargo.toml first)
-#   OPENCODE_RUNE_BUILD_CHANNEL  (compiled in; `opencode-desktop --version` prints both)
-#   OPENCODE_RUNE_APP_NAME       (default: "OpenCode (Rune)")
+#   OPENCODE_RUNE_BUILD_CHANNEL  (compiled in; `zerune --version` prints both)
+#   OPENCODE_RUNE_APP_NAME       (default: "Zerune")
 #   OPENCODE_RUNE_BUNDLE_ID      (default: "anomaly.opencode-rune")
 #   OPENCODE_RUNE_ICON           (default: "$ROOT/apps/desktop/assets/icon.icns")
 #   OPENCODE_RUNE_URL_SCHEME     (default: "opencode-rune")
@@ -48,7 +48,7 @@ OUT=${1:?usage: build-app.sh OUT}
 : "${OPENCODE_RUNE_VERSION:?Set OPENCODE_RUNE_VERSION}"
 : "${OPENCODE_RUNE_BUILD_CHANNEL:?Set OPENCODE_RUNE_BUILD_CHANNEL}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-APP_NAME=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune)}
+APP_NAME=${OPENCODE_RUNE_APP_NAME:-Zerune}
 BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-anomaly.opencode-rune}
 ICON_PATH=${OPENCODE_RUNE_ICON:-$ROOT/apps/desktop/assets/icon.icns}
 URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-opencode-rune}
@@ -329,9 +329,9 @@ if [ -n "${OPENCODE_RUNE_TARGET:-}" ] || [ "$LAYERS" = 1 ] || [ "$target_triple"
 fi
 
 if [ "$use_named_target" = 1 ]; then
-  BIN="${CARGO_TARGET_DIR:-$ROOT/target}/$target_triple/$PROFILE/opencode-desktop"
+  BIN="${CARGO_TARGET_DIR:-$ROOT/target}/$target_triple/$PROFILE/zerune"
 else
-  BIN="${CARGO_TARGET_DIR:-$ROOT/target}/$PROFILE/opencode-desktop"
+  BIN="${CARGO_TARGET_DIR:-$ROOT/target}/$PROFILE/zerune"
 fi
 
 if [ "${OPENCODE_RUNE_SKIP_CARGO_BUILD:-0}" != "1" ]; then
@@ -342,7 +342,7 @@ if [ "${OPENCODE_RUNE_SKIP_CARGO_BUILD:-0}" != "1" ]; then
   if [ "${OPENCODE_RUNE_LINK_ORDER:-1}" = 1 ] && [ "$pgo_mode" != train ]; then
     export OPENCODE_RUNE_ORDER_LIST="$ROOT/apps/desktop/pgo/startup-order.txt"
     export "${target_env_prefix}_LINKER=$ROOT/apps/desktop/scripts/link-order.sh"
-    rm -f "$(dirname "$BIN")"/deps/opencode_desktop-*.link-order.txt
+    rm -f "$(dirname "$BIN")"/deps/zerune-*.link-order.txt
   fi
   # The code libraries are linked by the same script, with or without the order (link-order.sh).
   [ "$LAYERS" != 1 ] || export "${target_env_prefix}_LINKER=$ROOT/apps/desktop/scripts/link-order.sh"
@@ -429,7 +429,7 @@ if [ "$LAYERS" = 1 ] && [ "${OPENCODE_RUNE_SKIP_CARGO_BUILD:-0}" != "1" ]; then
 fi
 
 # What the link said about the order (nothing when cargo had no link to do).
-cat "$(dirname "$BIN")"/deps/opencode_desktop-*.link-order.txt 2>/dev/null >&2 || true
+cat "$(dirname "$BIN")"/deps/zerune-*.link-order.txt 2>/dev/null >&2 || true
 
 case "$target_triple" in
   x86_64-apple-darwin) expected_arch=x86_64 ;;
@@ -445,7 +445,7 @@ if [ -n "$expected_arch" ] && command -v lipo >/dev/null 2>&1; then
 fi
 
 if [ "$cross" = "0" ]; then
-  EXPECTED_VER="opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
+  EXPECTED_VER="zerune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
   if [ "$pgo_mode" = train ]; then
     smoke_raw=$(mktemp -d "${TMPDIR:-/tmp}/pgo-version.XXXXXX")
     ACTUAL_VER=$(LLVM_PROFILE_FILE="$smoke_raw/version-%m-%p.profraw" "$BIN" --version)
@@ -454,7 +454,7 @@ if [ "$cross" = "0" ]; then
     ACTUAL_VER=$("$BIN" --version)
   fi
   [ "$ACTUAL_VER" = "$EXPECTED_VER" ] || {
-    echo "opencode-desktop --version reported '$ACTUAL_VER', expected '$EXPECTED_VER'" >&2
+    echo "zerune --version reported '$ACTUAL_VER', expected '$EXPECTED_VER'" >&2
     exit 1
   }
 fi
@@ -463,7 +463,7 @@ mkdir -p "$OUT"
 APP="$OUT/$APP_NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/opencode-desktop"
+cp "$BIN" "$APP/Contents/MacOS/zerune"
 agent=$("$ROOT/apps/agent-engine/build.sh" release "$target_triple")
 install -m755 "$agent" "$APP/Contents/MacOS/opencode-agent-engine"
 codesign --force --sign - "$APP/Contents/MacOS/opencode-agent-engine"
@@ -483,12 +483,12 @@ if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
   }
   /usr/bin/ditto -c -k --keepParent "$OUT/opencode-desktop.dSYM" "$SYMBOLS/opencode-desktop.dSYM.zip"
   rm -rf "$OUT/opencode-desktop.dSYM"
-  strip "$APP/Contents/MacOS/opencode-desktop" 2>&1 | grep -v 'will invalidate the code signature' >&2 || true
-  [ "$(stat -f %z "$APP/Contents/MacOS/opencode-desktop")" -lt "$(stat -f %z "$BIN")" ] || {
+  strip "$APP/Contents/MacOS/zerune" 2>&1 | grep -v 'will invalidate the code signature' >&2 || true
+  [ "$(stat -f %z "$APP/Contents/MacOS/zerune")" -lt "$(stat -f %z "$BIN")" ] || {
     echo "strip left opencode-desktop as large as it was" >&2
     exit 1
   }
-  echo "opencode-desktop: $(stat -f %z "$BIN") -> $(stat -f %z "$APP/Contents/MacOS/opencode-desktop") bytes without symbol names; they are in $SYMBOLS/opencode-desktop.dSYM.zip" >&2
+  echo "opencode-desktop: $(stat -f %z "$BIN") -> $(stat -f %z "$APP/Contents/MacOS/zerune") bytes without symbol names; they are in $SYMBOLS/opencode-desktop.dSYM.zip" >&2
 fi
 if [ "$LAYERS" = 1 ]; then
   mkdir -p "$APP/Contents/Frameworks"
@@ -499,7 +499,7 @@ if [ "$LAYERS" = 1 ]; then
     cp "$built" "$APP/Contents/Frameworks/"
   done
   # Each file names the libraries it links where cargo built them: in the bundle they are in Frameworks.
-  for file in "$APP/Contents/MacOS/opencode-desktop" "${libraries[@]/#/$APP/Contents/Frameworks/}"; do
+  for file in "$APP/Contents/MacOS/zerune" "${libraries[@]/#/$APP/Contents/Frameworks/}"; do
     for name in "${libraries[@]}"; do
       [ "${file##*/}" != "$name" ] || continue
       old=$(otool -L "$file" | awk -v n="/$name" 'NR > 1 && length($1) >= length(n) && substr($1, length($1) - length(n) + 1) == n && !found { found = $1 } END { if (found) print found }')
@@ -525,7 +525,7 @@ if [ "$LAYERS" = 1 ]; then
     /usr/bin/ditto -c -k --keepParent "$OUT/opencode-desktop-libraries" "$SYMBOLS/opencode-desktop-libraries.dSYM.zip"
     rm -rf "$OUT/opencode-desktop-libraries"
   fi
-  echo "code libraries: ${#libraries[@]} beside an exe of $(stat -f %z "$APP/Contents/MacOS/opencode-desktop") bytes" >&2
+  echo "code libraries: ${#libraries[@]} beside an exe of $(stat -f %z "$APP/Contents/MacOS/zerune") bytes" >&2
 fi
 cp "$ICON_PATH" "$APP/Contents/Resources/icon.icns"
 if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
@@ -555,7 +555,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>$ESC_NAME</string>
   <key>CFBundleDisplayName</key><string>$ESC_NAME</string>
   <key>CFBundleIdentifier</key><string>$ESC_ID</string>
-  <key>CFBundleExecutable</key><string>opencode-desktop</string>
+  <key>CFBundleExecutable</key><string>zerune</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$OPENCODE_RUNE_VERSION</string>
@@ -563,16 +563,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$ESC_ID</string><key>CFBundleURLSchemes</key><array><string>$ESC_SCHEME</string></array></dict></array>
-  <key>NSMicrophoneUsageDescription</key><string>OpenCode (Rune) uses the microphone when you dictate prompts or join voice sessions.</string>
+  <key>NSMicrophoneUsageDescription</key><string>$ESC_NAME uses the microphone when you dictate prompts or join voice sessions.</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) OpenCode</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSDesktopFolderUsageDescription</key><string>OpenCode (Rune) uses files on your Desktop for projects you open and commands you run there.</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>OpenCode (Rune) uses files in your Documents folder for projects you open and commands you run there.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>OpenCode (Rune) uses files in your Downloads folder for projects you open and commands you run there.</string>
-  <key>NSNetworkVolumesUsageDescription</key><string>OpenCode (Rune) uses files on network volumes for projects you open and commands you run there.</string>
-  <key>NSRemovableVolumesUsageDescription</key><string>OpenCode (Rune) uses files on removable volumes for projects you open and commands you run there.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>$ESC_NAME uses files on your Desktop for projects you open and commands you run there.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>$ESC_NAME uses files in your Documents folder for projects you open and commands you run there.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>$ESC_NAME uses files in your Downloads folder for projects you open and commands you run there.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>$ESC_NAME uses files on network volumes for projects you open and commands you run there.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>$ESC_NAME uses files on removable volumes for projects you open and commands you run there.</string>
 </dict></plist>
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
@@ -581,12 +581,12 @@ if [ "$LAYERS" = 1 ] && [ "$cross" = "0" ]; then
   # The packaged exe finds its libraries in the bundle (the check above ran it where cargo built it).
   if [ "$pgo_mode" = train ]; then
     smoke_raw=$(mktemp -d "${TMPDIR:-/tmp}/pgo-version.XXXXXX")
-    pkg_ver=$(LLVM_PROFILE_FILE="$smoke_raw/version-%m-%p.profraw" "$APP/Contents/MacOS/opencode-desktop" --version)
+    pkg_ver=$(LLVM_PROFILE_FILE="$smoke_raw/version-%m-%p.profraw" "$APP/Contents/MacOS/zerune" --version)
     rm -rf "$smoke_raw"
   else
-    pkg_ver=$("$APP/Contents/MacOS/opencode-desktop" --version)
+    pkg_ver=$("$APP/Contents/MacOS/zerune" --version)
   fi
-  [ "$pkg_ver" = "opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
+  [ "$pkg_ver" = "zerune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
     echo "the packaged opencode-desktop does not run with its libraries in Contents/Frameworks" >&2
     exit 1
   }

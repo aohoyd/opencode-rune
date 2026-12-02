@@ -205,7 +205,7 @@ A plugin is its folder and nothing else: `plugin.toml`, `*.js`, `locales/*.json`
 
 | Where | How it runs |
 |---|---|
-| `opencode-desktop --plugin-dir <folder>` | A plugin folder, or a folder of them, for this launch. It runs without asking. |
+| `zerune --plugin-dir <folder>` | A plugin folder, or a folder of them, for this launch. It runs without asking. |
 | `<data>/plugins/<id>/` | Installed for every launch. The first run asks. It can't take a built-in's id. |
 | `<config>/plugins-override/<id>/` | Replaces the built-in with the same id. The first run asks. |
 
@@ -213,7 +213,7 @@ A plugin is its folder and nothing else: `plugin.toml`, `*.js`, `locales/*.json`
 
 - **Trust.** A plugin can read and change files, run programs and reach the network through its services. Before an installed or overriding plugin first runs, the app asks *Enable plugin "<name>"?*. The answer holds for the plugin's files as they are: the app remembers their SHA-256, and a changed file asks again, also when you reload the plugin after editing it. The plugin runs once the answer is saved, so a crash can't run it under an OK the app then forgets. *Not now* asks again on the next launch. Turning the plugin off in Settings forgets the OK: turning it on asks again.
 - **Reload.** Saving a file reloads the plugin in place in a development build, or in any build started with `--plugin-hot`. Settings › Extensions › Plugins also has Reload, and a switch that turns the plugin off.
-- **Inspect.** `opencode-desktop --plugin-index` prints every plugin, where it runs from, its state and what it contributed.
+- **Inspect.** `zerune --plugin-index` prints every plugin, where it runs from, its state and what it contributed.
 
 ## Change the contract
 

@@ -249,7 +249,7 @@ fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
     if !is_open(s) {
         return Vec::new();
     }
-    let title = t!("desktop.backgroundNotice.message");
+    let title = t!("desktop.backgroundNotice.message").replace("OpenCode", "Zerune");
     let detail = t!("desktop.backgroundNotice.detail");
     let k = &kit(p);
     let open_settings = widgets::button(t!("desktop.backgroundNotice.openSettings"), ButtonVariant::Neutral)
@@ -270,7 +270,7 @@ fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
                 .w_full()
                 .padding(16.0)
                 .gap(8.0)
-                .child(text(title).font(TITLE).color(p.text).wrap().w_full())
+                .child(text(title.clone()).font(TITLE).color(p.text).wrap().w_full())
                 .child(text(detail).font(widgets::BODY).color(p.muted).wrap().w_full()),
         )
         .child(

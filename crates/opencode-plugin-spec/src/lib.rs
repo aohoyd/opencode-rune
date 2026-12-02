@@ -30,7 +30,7 @@ pub use service::{FieldSpec, MethodSpec, ParamSpec, ServiceSpec, SignalSpec, met
 pub use version::{Compat, ContractVersion};
 
 /// The files an author's editor needs, by path relative to a plugins folder, for
-/// `opencode-desktop --write-plugin-types <dir>`.
+/// `zerune --write-plugin-types <dir>`.
 pub const AUTHOR_FILES: &[(&str, &str)] = &[
     ("tsconfig.json", include_str!("../../../plugins/tsconfig.json")),
     ("opencode.d.ts", include_str!("../../../plugins/opencode.d.ts")),

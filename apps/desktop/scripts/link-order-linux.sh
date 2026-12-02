@@ -34,7 +34,7 @@ if [ -z "$out" ]; then
   [ -n "$response" ] && [ -f "$response" ] && out=$(grep -A1 -x -e '"-o"' -e '-o' "$response" | sed -n 2p | sed -e 's/^"//' -e 's/"$//')
 fi
 case "$(basename "${out:-none}")" in
-  opencode-desktop | opencode_desktop-*) ;;
+  zerune | zerune-*) ;;
   *) exec cc "$@" ;;
 esac
 [ "${OPENCODE_RUNE_LINK_ORDER:-1}" = 1 ] || exec cc "$@"

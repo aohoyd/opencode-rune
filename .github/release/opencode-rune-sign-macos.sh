@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# opencode-rune-sign-macos.sh <unsigned app zip> <out dir> <arch>: signs "OpenCode (Rune).app"
+# opencode-rune-sign-macos.sh <unsigned app zip> <out dir> <arch>: signs "Zerune.app"
 # inside-out (each Contents/Frameworks/*.dylib, then the app) with Anomaly's Developer ID identity
 # (hardened runtime, secure timestamp, microphone entitlement on the app), notarizes and staples
 # it, then writes:
-#   OpenCode-Rune-<version>-macos-<arch>.tar.zst  (root "OpenCode (Rune).app", preferred auto-updater archive)
-#   OpenCode-Rune-<version>-macos-<arch>.zip      (root "OpenCode (Rune).app", legacy auto-updater fallback)
+#   OpenCode-Rune-<version>-macos-<arch>.tar.zst  (root "Zerune.app", preferred auto-updater archive)
+#   OpenCode-Rune-<version>-macos-<arch>.zip      (root "Zerune.app", legacy auto-updater fallback)
 #   OpenCode-Rune-<version>-macos-<arch>.dmg      (signed, notarized, stapled, with /Applications link)
 #
 # Optional overrides for side-by-side PR builds:
-#   OPENCODE_RUNE_APP_NAME    (default: "OpenCode (Rune)")
+#   OPENCODE_RUNE_APP_NAME    (default: "Zerune")
 #   OPENCODE_RUNE_BUNDLE_ID   (default: "anomaly.opencode-rune")
 #   OPENCODE_RUNE_FILE_STEM   (default: "OpenCode-Rune-$OPENCODE_RUNE_VERSION")
 . "$(dirname "$0")/lib.sh"
@@ -16,7 +16,7 @@
 input=$1
 out=$2
 release=$(cd "$(dirname "$0")" && pwd)
-app_name=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune)}
+app_name=${OPENCODE_RUNE_APP_NAME:-Zerune}
 bundle_id=${OPENCODE_RUNE_BUNDLE_ID:-anomaly.opencode-rune}
 stem=${OPENCODE_RUNE_FILE_STEM:-OpenCode-Rune-$OPENCODE_RUNE_VERSION}
 
@@ -42,13 +42,13 @@ fi
 # The bundle's code: the app's executable, plus any dylibs directly in Contents/Frameworks (the
 # executable split into libraries). Anything else that is Mach-O fails the release.
 found=$(cd "$app" && find . -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && printf "%s\n" "${1#./}"' _ {} \; | LC_ALL=C sort)
-grep -Fxq Contents/MacOS/opencode-desktop <<< "$found" || die "$app_name.app has no Contents/MacOS/opencode-desktop."
+grep -Fxq Contents/MacOS/zerune <<< "$found" || die "$app_name.app has no Contents/MacOS/zerune."
 dylibs=()
 bundled_cli=""
 unexpected=""
 while IFS= read -r path; do
   case "$path" in
-    Contents/MacOS/opencode-desktop | Contents/MacOS/opencode-agent-engine) ;;
+    Contents/MacOS/zerune | Contents/MacOS/opencode-agent-engine) ;;
     Contents/Resources/opencode-cli) bundled_cli="$path" ;;
     Contents/Frameworks/*.dylib)
       if [ "${path#Contents/Frameworks/}" = "${path##*/}" ]; then dylibs+=("$path"); else unexpected+=" $path"; fi

@@ -144,7 +144,7 @@ fn glyph_button(s: &App, p: &Pal) -> El {
     rune::el()
         .key(KEY)
         .role("button")
-        .label_static(opencode_i18n::t!("desktop.menu.ariaLabel"))
+        .label(opencode_i18n::t!("desktop.menu.ariaLabel").replace("OpenCode", "Zerune"))
         .expanded(open)
         .size(28.0, 28.0)
         .radius(6.0)
@@ -244,7 +244,7 @@ fn menu(s: &App) -> Menu {
         }
         (m, title, sub)
     });
-    menus.fold(Menu::new(opencode_i18n::t!("desktop.menu.app")).standard(W).remembers_focus().group(opencode_i18n::t!("desktop.menu.app")), |menu, (m, title, sub)| {
+    menus.fold(Menu::new(crate::launch::window_title()).standard(W).remembers_focus().group(crate::launch::window_title()), |menu, (m, title, sub)| {
         menu.submenu(format!("app-menu-{m}"), title, sub)
     })
 }

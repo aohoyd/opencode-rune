@@ -14,9 +14,8 @@
 //! new build's exe already on a machine that ran an earlier one: 25-48 ms where a never-seen
 //! small exe took 391-1,654 ms.
 //!
-//! The library is this file's own path with `.dll` for `.exe`: `opencode-desktop.dll` beside
-//! `opencode-desktop.exe` in an install, and the same for a copy under another name (the
-//! uninstaller's in the temp folder, which the app copies with its library).
+//! The installed launchers share `opencode-desktop.dll`. A temporary helper loads the DLL
+//! named for its own executable so different update and uninstall jobs can coexist.
 //!
 //! An update's helper is a hard link to the staged version's exe in the updates folder
 //! (`features/updater/src/windows.rs` `hand_off`), started with `--apply-update ... --staged
@@ -63,7 +62,11 @@ mod thin {
 
     pub fn run() -> i32 {
         let Ok(exe) = std::env::current_exe() else { return fail("Windows did not say where this program is.") };
-        let library = exe.with_extension("dll");
+        let library = if exe.file_name().is_some_and(|name| name.eq_ignore_ascii_case("zerune.exe")) {
+            exe.with_file_name(LIBRARY)
+        } else {
+            exe.with_extension("dll")
+        };
         let module = load(&library).or_else(|| {
             link_staged(&library)?;
             load(&library)
@@ -102,7 +105,7 @@ mod thin {
         // SAFETY: asks for this process's own handle.
         let stream = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
         if !stream.is_null() && stream as isize != -1 {
-            eprintln!("opencode-desktop: {message}");
+            eprintln!("zerune: {message}");
             return 1;
         }
         // SAFETY: user32 by its system name, and `MessageBoxW` by its name and documented
@@ -112,7 +115,7 @@ mod thin {
             let show = if user32.is_null() { std::ptr::null_mut() } else { GetProcAddress(user32, c"MessageBoxW".as_ptr().cast()) };
             if !show.is_null() {
                 let show: extern "system" fn(*mut c_void, *const u16, *const u16, u32) -> i32 = std::mem::transmute(show);
-                show(std::ptr::null_mut(), wide(message.as_ref()).as_ptr(), wide("OpenCode".as_ref()).as_ptr(), MB_ICONERROR);
+                show(std::ptr::null_mut(), wide(message.as_ref()).as_ptr(), wide("Zerune".as_ref()).as_ptr(), MB_ICONERROR);
             }
         }
         1

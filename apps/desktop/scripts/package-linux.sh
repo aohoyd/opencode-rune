@@ -5,7 +5,7 @@ bin=$(realpath "${1:?usage: package-linux.sh binary output-directory}")
 mkdir -p "${2:?missing output directory}"
 out=$(realpath "$2")
 version=${OPENCODE_RUNE_VERSION:?}
-expected="opencode-rune $version (${OPENCODE_RUNE_BUILD_CHANNEL:?})"
+expected="zerune $version (${OPENCODE_RUNE_BUILD_CHANNEL:?})"
 [[ $("$bin" --version) == "$expected" ]] || { echo "Expected $expected" >&2; exit 1; }
 
 machine=$(uname -m)
@@ -38,20 +38,21 @@ if [[ -z $scheme ]]; then
   esac
 fi
 scheme=${scheme,,}
-install -Dm755 "$bin" "$root/usr/bin/opencode-rune"
+install -Dm755 "$bin" "$root/usr/bin/zerune"
+ln -s zerune "$root/usr/bin/opencode-rune"
 agent=$("$repo_root/apps/agent-engine/build.sh" release)
 install -Dm755 "$agent" "$root/usr/bin/opencode-agent-engine"
 # Strip opencode-rune, removing ~45 MB of .symtab/.strtab while keeping .eh_frame for panic
 # unwinding. RPM disables __strip globally so bundled opencode-cli's EOF Bun payload stays intact.
 if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
   if command -v strip >/dev/null 2>&1; then
-    strip --strip-unneeded "$root/usr/bin/opencode-rune"
-    "$root/usr/bin/opencode-rune" --unwind-check >/dev/null
+    strip --strip-unneeded "$root/usr/bin/zerune"
+    "$root/usr/bin/zerune" --unwind-check >/dev/null
   else
     echo "package-linux: strip not found; shipping unstripped opencode-rune" >&2
   fi
 fi
-office_out=$("$root/usr/bin/opencode-rune" --office-check 2>&1) || {
+office_out=$("$root/usr/bin/zerune" --office-check 2>&1) || {
   echo "package-linux: staged --office-check failed: $office_out" >&2
   exit 1
 }
@@ -95,8 +96,8 @@ mkdir -p "$root/usr/share/applications"
 cat > "$root/usr/$desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=OpenCode (Rune)
-Exec=opencode-rune %u
+Name=Zerune
+Exec=zerune %u
 Icon=opencode-rune
 StartupWMClass=opencode-rune
 Categories=Development;
@@ -173,7 +174,7 @@ fetch_appimage_runtime "$work/runtime"
 echo "$runtime_sha  $work/runtime" | sha256sum --check --status
 mkdir "$work/AppDir"
 cp -al "$root/usr" "$work/AppDir/"
-ln -s usr/bin/opencode-rune "$work/AppDir/AppRun"
+ln -s usr/bin/zerune "$work/AppDir/AppRun"
 ln -s "usr/$icon" "$work/AppDir/opencode-rune.png"
 ln -s "usr/$icon" "$work/AppDir/.DirIcon"
 ln -s "usr/$desktop" "$work/AppDir/opencode-rune.desktop"
@@ -192,18 +193,19 @@ cat > "$work/app.spec" <<EOF
 Name: opencode-rune
 Version: $pkg_version
 Release: 1
-Summary: OpenCode (Rune) desktop client
+Summary: Zerune desktop client
 License: MIT
 Requires: libxkbcommon, fontconfig
 
 %description
-OpenCode (Rune) native desktop client.
+Zerune native desktop client.
 
 %install
 mkdir -p "%{buildroot}"
 cp -a "$root/usr" "%{buildroot}/"
 
 %files
+/usr/bin/zerune
 /usr/bin/opencode-rune
 /usr/bin/opencode-agent-engine
 $icon_rpm_files
@@ -255,7 +257,7 @@ EOF
 rpmbuild -bb --define "_topdir $work/rpm" --define 'debug_package %{nil}' --define '__strip /bin/true' --define '_binary_payload w19T0.zstdio' "$work/app.spec"
 cp "$work/rpm/RPMS/$machine/"*.rpm "$stem.rpm"
 [[ $(rpm -qp --qf '%{PAYLOADCOMPRESSOR}' "$stem.rpm") == zstd ]]
-rpm -qp --list "$stem.rpm" | grep -Fx /usr/bin/opencode-rune
+rpm -qp --list "$stem.rpm" | grep -Fx /usr/bin/zerune
 for size in 16 22 24 32 48 64 128 256 512; do
   rpm -qp --list "$stem.rpm" | grep -Fx "/usr/$icon_dir/${size}x${size}/apps/opencode-rune.png"
 done
@@ -266,7 +268,7 @@ Version: $pkg_version
 Architecture: $deb_arch
 Maintainer: Anomaly <support@opencode.ai>
 Depends: libc6, libgcc-s1, libstdc++6, libasound2, libfontconfig1, libxkbcommon0, libwayland-client0, libx11-6
-Description: OpenCode (Rune) native desktop client
+Description: Zerune native desktop client
 EOF
 cat > "$root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
@@ -319,9 +321,10 @@ EOF
 chmod 0755 "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
 dpkg-deb -Zzstd -z19 --root-owner-group --build "$root" "$stem.deb"
 dpkg-deb --extract "$stem.deb" "$work/installed"
-[[ $("$work/installed/usr/bin/opencode-rune" --version) == "$expected" ]]
+[[ $("$work/installed/usr/bin/zerune" --version) == "$expected" ]]
+[[ $(readlink "$work/installed/usr/bin/opencode-rune") == zerune ]]
 # The installed desktop file takes a link, matches the window's app_id/WM_CLASS, and ships hicolor icons.
-grep -Fxq "Exec=opencode-rune %u" "$work/installed/usr/$desktop"
+grep -Fxq "Exec=zerune %u" "$work/installed/usr/$desktop"
 grep -Fxq "Icon=opencode-rune" "$work/installed/usr/$desktop"
 grep -Fxq "StartupWMClass=opencode-rune" "$work/installed/usr/$desktop"
 grep -Fxq "MimeType=x-scheme-handler/$scheme;" "$work/installed/usr/$desktop"

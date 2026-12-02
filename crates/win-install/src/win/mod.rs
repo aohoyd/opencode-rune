@@ -49,6 +49,7 @@ pub fn register(p: &Product, root: &Path, desktop_shortcut: bool) -> Result<Vec<
         let desktop = folders::desktop().ok_or("no Desktop folder")?.join(link_name(p));
         shortcut::create(&desktop, &exe, p.id(), p.name(), &workdir)?;
     }
+    migrate_shortcuts(p, root)?;
     registry::write_entry(p, root, size_kb(root))?;
     registry::write_scheme(p.scheme(), p.name(), &exe)?;
     registry::write_identity(p, root)?;
@@ -64,6 +65,8 @@ pub fn refresh(p: &Product, root: &Path) -> Result<Vec<String>, String> {
     if !registry::entry_root(p).is_some_and(|r| same_path(&r, root)) {
         return Ok(Vec::new());
     }
+    migrate_shortcuts(p, root)?;
+    registry::write_scheme(p.scheme(), p.name(), &root.join(EXE))?;
     registry::write_entry(p, root, size_kb(root))?;
     registry::write_identity(p, root)?;
     let done: Vec<String> = registry::hand_back_opencode().into_iter().collect();
@@ -129,8 +132,8 @@ pub fn unregister(p: &Product, root: &Path) -> Vec<String> {
     let mut done = Vec::new();
     let exe = root.join(EXE);
     let links = [folders::programs(), folders::desktop(), folders::taskbar_pins()];
-    for link in links.into_iter().flatten().map(|dir| dir.join(link_name(p))) {
-        let ours = shortcut::target_of(&link).is_some_and(|t| same_path(&t, &exe));
+    for link in links.into_iter().flatten().flat_map(|dir| [dir.join(link_name(p)), dir.join(format!("{}.lnk", p.legacy_name()))]) {
+        let ours = shortcut::target_of(&link).is_some_and(|t| same_path(&t, &exe) || same_path(&t, &root.join(crate::LEGACY_EXE)));
         if ours && std::fs::remove_file(&link).is_ok() {
             done.push(format!("removed {}", link.display()));
         }
@@ -163,6 +166,24 @@ pub fn remove_dir(dir: &Path) -> bool {
         std::thread::sleep(Duration::from_millis(250));
     }
     false
+}
+
+/// Recreate only links that still point to this installation's legacy launcher.
+fn migrate_shortcuts(p: &Product, root: &Path) -> Result<(), String> {
+    let old_name = format!("{}.lnk", p.legacy_name());
+    let old_exe = root.join(crate::LEGACY_EXE);
+    let workdir = folders::profile().unwrap_or_else(|| root.to_owned());
+    for dir in [folders::programs(), folders::desktop()].into_iter().flatten() {
+        let old = dir.join(&old_name);
+        if shortcut::target_of(&old).is_some_and(|target| same_path(&target, &old_exe)) {
+            let new = dir.join(link_name(p));
+            shortcut::create(&new, &root.join(EXE), p.id(), p.name(), &workdir)?;
+            if old != new {
+                std::fs::remove_file(&old).map_err(|e| format!("{}: {e}", old.display()))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn link_name(p: &Product) -> String {

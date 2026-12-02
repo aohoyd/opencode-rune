@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! %LOCALAPPDATA%\Programs\OpenCode Rune\            the install root: Start menu shortcut,
-//!   opencode-desktop.exe                            taskbar pin, toast activator and
+//!   zerune.exe                            taskbar pin, toast activator and
 //!                                                   uninstall entry all point in here
 //! %LOCALAPPDATA%\Programs\.OpenCode Rune.staged\    the next version, verified, beside it
 //! %LOCALAPPDATA%\Programs\.OpenCode Rune.old-<pid>\ the previous one while the swap runs
@@ -47,7 +47,7 @@ use super::feed;
 use super::platform::Platform;
 use super::protocol::{ArchiveFormat, Target};
 
-pub const EXE: &str = "opencode-desktop.exe";
+pub use win_install::EXE;
 
 /// Who signs every program and library of a release: the signing certificate's subject name as
 /// `CertGetNameStringW` reads it (`CERT_NAME_SIMPLE_DISPLAY_TYPE`: the CN), the identity Azure
@@ -346,10 +346,10 @@ impl Windows {
                         stdout.read_to_string(&mut raw).ok();
                     }
                     let reported = raw.trim();
-                    let expected = format!("opencode-rune {expected_version} ({})", self.engine.facts.channel);
+                    let expected = format!("zerune {expected_version} ({})", self.engine.facts.channel);
                     let matches = match self.trust {
                         Trust::Publisher => reported == expected,
-                        Trust::Anything => reported == expected || reported.starts_with(&format!("opencode-rune {expected_version} (")),
+                        Trust::Anything => reported == expected || reported.starts_with(&format!("zerune {expected_version} (")),
                     };
                     if !matches {
                         return Err(format!("reconstructed binary reported '{reported}', expected '{expected}'"));

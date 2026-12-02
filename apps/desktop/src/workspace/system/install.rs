@@ -1,4 +1,4 @@
-//! `opencode-desktop --uninstall`: the installed app removes itself, as Apps & features asks
+//! `zerune --uninstall`: the installed app removes itself, as Apps & features asks
 //! (`win_install` describes the install, `apps/installer` lays it out). The app is its own
 //! uninstaller, as it is its own update helper, so an update never leaves a stale one behind.
 //!
@@ -466,7 +466,7 @@ mod dialog {
         let content = wide(if own_data {
             "This removes the app and its Start menu and desktop shortcuts. Your OpenCode sessions stay on the server."
         } else {
-            "This removes the app and its Start menu and desktop shortcuts. Its settings stay for the other OpenCode (Rune) installed, and your OpenCode sessions stay on the server."
+            "This removes the app and its Start menu and desktop shortcuts. Its settings stay for your other Zerune installation, and your OpenCode sessions stay on the server."
         });
         let verification = wide("Also delete my settings, tabs, drafts and caches");
         let label = wide("Uninstall");

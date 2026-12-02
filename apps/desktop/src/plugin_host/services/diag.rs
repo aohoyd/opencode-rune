@@ -543,7 +543,7 @@ fn write(
             "created": iso(now),
             "includeServer": true,
             "app": {
-                "name": "OpenCode",
+                "name": "Zerune",
                 "version": crate::updater::build_version(),
                 "channel": crate::updater::build_channel(),
                 "durationSeconds": (now - started) as f64 / 1000.0,

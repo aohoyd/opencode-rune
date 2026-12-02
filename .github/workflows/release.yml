@@ -1,6 +1,6 @@
-name: OpenCode (Rune) Release
+name: Zerune Release
 
-# Builds, signs, notarizes, and publishes OpenCode (Rune) (apps/desktop) to
+# Builds, signs, notarizes, and publishes Zerune (apps/desktop) to
 # https://anoma.ly/release (docs/releasing.md), split the way Hex's and OpenCode's releases are:
 #
 # - build and verify jobs run repository code with no environment, secrets, or id-token, and
@@ -206,15 +206,15 @@ jobs:
       - name: Install NASM for the x86 video decoder
         if: matrix.arch == 'x64'
         run: brew install nasm
-      - name: Build OpenCode (Rune).app
+      - name: Build Zerune.app
         run: |
           apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/macos"
           apps/desktop/scripts/build-app.sh "$RUNNER_TEMP/app"
           if [ "${{ matrix.arch }}" = arm64 ]; then
-            OPENCODE_RUNE_SMOKE_HEADLESS=1 apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/app/OpenCode (Rune).app"
+            OPENCODE_RUNE_SMOKE_HEADLESS=1 apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/app/Zerune.app"
           fi
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/app/OpenCode (Rune).app" "$RUNNER_TEMP/macos/OpenCode-Rune.app.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/app/Zerune.app" "$RUNNER_TEMP/macos/OpenCode-Rune.app.zip"
       - id: upload
         uses: ./.github/release/upload
         with:
@@ -311,7 +311,7 @@ jobs:
           export OPENCODE_OFFICE_ENGINE_TRUST="sha256:$LINUX_OFFICE_SHA256"
           apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
           cargo build --locked -p opencode-desktop --profile release-quick
-          bash apps/desktop/scripts/package-linux.sh target/release-quick/opencode-desktop "$RUNNER_TEMP/linux"
+          bash apps/desktop/scripts/package-linux.sh target/release-quick/zerune "$RUNNER_TEMP/linux"
       - id: upload
         uses: ./.github/release/upload
         with:
@@ -429,7 +429,7 @@ jobs:
 
   # ---- Sign: release environment; only .github/release/ is checked out -------
 
-  # Authenticode-signs opencode-desktop.exe and every program and library of the install folders
+  # Authenticode-signs zerune.exe and every program and library of the install folders
   # through Azure Artifact Signing, as OpenCode's and Hex's
   # release workflows do (GitHub OIDC into the release environment's AZURE_* values), then zips the
   # signed folders: the updater's windows-<arch> targets, which it checks against
@@ -497,7 +497,7 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
-          description: OpenCode (Rune)
+          description: Zerune
           description-url: https://github.com/anomalyco/opencode-rune
           exclude-environment-credential: true
           exclude-workload-identity-credential: true
@@ -679,20 +679,20 @@ jobs:
           fi
           mkdir -p "$check/zst"
           zstd -dc "$tar_zst" | /usr/bin/tar -xf - -C "$check/zst"
-          apps/desktop/scripts/validate-app.sh "$check/dmg/OpenCode (Rune).app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
-          apps/desktop/scripts/validate-app.sh "$check/update/OpenCode (Rune).app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
-          apps/desktop/scripts/validate-app.sh "$check/zst/OpenCode (Rune).app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
-          xcrun stapler validate "$check/update/OpenCode (Rune).app"
-          xcrun stapler validate "$check/zst/OpenCode (Rune).app"
-          codesign --verify --deep --strict -R="$(cat apps/desktop/update-requirement.txt)" "$check/update/OpenCode (Rune).app"
-          codesign --verify --deep --strict -R="$(cat apps/desktop/update-requirement.txt)" "$check/zst/OpenCode (Rune).app"
-          spctl --assess --type execute --verbose=2 "$check/dmg/OpenCode (Rune).app"
-          spctl --assess --type execute --verbose=2 "$check/zst/OpenCode (Rune).app"
-          diff -qr "$check/dmg/OpenCode (Rune).app" "$check/update/OpenCode (Rune).app"
-          diff -qr "$check/dmg/OpenCode (Rune).app" "$check/zst/OpenCode (Rune).app"
-          OPENCODE_RUNE_SMOKE_HEADLESS=1 apps/desktop/scripts/smoke-app.sh "$check/dmg/OpenCode (Rune).app"
+          apps/desktop/scripts/validate-app.sh "$check/dmg/Zerune.app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
+          apps/desktop/scripts/validate-app.sh "$check/update/Zerune.app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
+          apps/desktop/scripts/validate-app.sh "$check/zst/Zerune.app" "$OPENCODE_RUNE_VERSION" "$OPENCODE_RUNE_BUILD_CHANNEL"
+          xcrun stapler validate "$check/update/Zerune.app"
+          xcrun stapler validate "$check/zst/Zerune.app"
+          codesign --verify --deep --strict -R="$(cat apps/desktop/update-requirement.txt)" "$check/update/Zerune.app"
+          codesign --verify --deep --strict -R="$(cat apps/desktop/update-requirement.txt)" "$check/zst/Zerune.app"
+          spctl --assess --type execute --verbose=2 "$check/dmg/Zerune.app"
+          spctl --assess --type execute --verbose=2 "$check/zst/Zerune.app"
+          diff -qr "$check/dmg/Zerune.app" "$check/update/Zerune.app"
+          diff -qr "$check/dmg/Zerune.app" "$check/zst/Zerune.app"
+          OPENCODE_RUNE_SMOKE_HEADLESS=1 apps/desktop/scripts/smoke-app.sh "$check/dmg/Zerune.app"
           hdiutil detach -quiet "$check/dmg" || hdiutil detach -force -quiet "$check/dmg"
-          codesign -dv "$check/zst/OpenCode (Rune).app" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority=Developer)' >> "$GITHUB_STEP_SUMMARY"
+          codesign -dv "$check/zst/Zerune.app" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority=Developer)' >> "$GITHUB_STEP_SUMMARY"
 
   # The publisher every signed file carries must be the one the updater checks, read from the app.
   verify-windows:
@@ -753,8 +753,8 @@ jobs:
             }
           }
           $app = Join-Path $env:RUNNER_TEMP 'verify-zst-x64'
-          $reported = (& "$app/opencode-desktop.exe" --version | Out-String).Trim()
-          if ($reported -ne "opencode-rune $env:OPENCODE_RUNE_VERSION ($env:OPENCODE_RUNE_BUILD_CHANNEL)") { throw "opencode-desktop --version reported '$reported'." }
+          $reported = (& "$app/zerune.exe" --version | Out-String).Trim()
+          if ($reported -ne "zerune $env:OPENCODE_RUNE_VERSION ($env:OPENCODE_RUNE_BUILD_CHANNEL)") { throw "zerune --version reported '$reported'." }
           "Windows: every program and library in the tar.zst and zip, and the setup, is signed by $publisher ($reported)." >> $env:GITHUB_STEP_SUMMARY
 
   # ---- Browser CEF runtime: build (only when CEF version in Cargo.lock changes) ----
@@ -2727,7 +2727,7 @@ jobs:
             --target "windows-x64-zst=$RUNNER_TEMP/windows/sign-opencode-rune-windows/OpenCode-Rune-$VERSION-windows-x64.tar.zst" \
             --target "windows-arm64=$RUNNER_TEMP/windows/sign-opencode-rune-windows/OpenCode-Rune-$VERSION-windows-arm64.zip" \
             --target "windows-arm64-zst=$RUNNER_TEMP/windows/sign-opencode-rune-windows/OpenCode-Rune-$VERSION-windows-arm64.tar.zst"
-      - name: Publish OpenCode (Rune) desktop release
+      - name: Publish Zerune desktop release
         env:
           # Opt-in repo variable gate: flip RELEASE_PUBLISH_PATCHES=true to attach verified patches[].
           PUBLISH_PATCHES: ${{ vars.RELEASE_PUBLISH_PATCHES == 'true' && steps.verify-deltas.outcome == 'success' && '1' || '' }}

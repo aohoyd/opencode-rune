@@ -237,5 +237,5 @@ elif [ "$CHANNEL" = engine ]; then
 elif [ "$CHANNEL" = office-engine ]; then
   echo "Planned office engine ($CHANNEL): $office_release_version ($office_version) at $SHA." >> "$GITHUB_STEP_SUMMARY"
 else
-  echo "Planned OpenCode (Rune) ($CHANNEL): $release_channel $release_version${tag:+ ($tag)}, browser $engine_release_version (CEF $cef_build, build-cef=$build_cef, build-wrapper=$build_wrapper), office $office_release_version (build=$build_office_engine), every platform at $SHA." >> "$GITHUB_STEP_SUMMARY"
+  echo "Planned Zerune ($CHANNEL): $release_channel $release_version${tag:+ ($tag)}, browser $engine_release_version (CEF $cef_build, build-cef=$build_cef, build-wrapper=$build_wrapper), office $office_release_version (build=$build_office_engine), every platform at $SHA." >> "$GITHUB_STEP_SUMMARY"
 fi

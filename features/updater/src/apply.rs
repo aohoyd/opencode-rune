@@ -1,4 +1,4 @@
-//! `opencode-desktop --apply-update …`: the app's own executable as the Windows update helper. It
+//! `zerune --apply-update …`: the app's own executable as the Windows update helper. It
 //! puts a staged update in place once the app has exited, since Windows locks a running
 //! program's files (see `windows.rs` for the install model). The app hard-links the staged version's
 //! executable into the updates folder (a copy across volumes) and starts it:
