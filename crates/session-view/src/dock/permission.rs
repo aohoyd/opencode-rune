@@ -121,13 +121,12 @@ fn queue<S: DockHost>(s: &S) -> Vec<Pending> {
     if pending.is_empty() {
         return pending;
     }
-    let auto_accept = s.dock_auto_accept();
     let mut child = None;
     // `model.ts:154-156` (`opencode#67687`): requests with `metadata.required === true` bypass auto-accept.
     pending
         .into_iter()
         .filter(|p| {
-            matches!(p, Pending::Permission { required, .. } if !auto_accept || *required)
+            matches!(p, Pending::Permission { required, .. } if !s.dock_auto_accepts_session(p.session()) || *required)
                 && (!*child.get_or_insert_with(|| s.dock_parent(id).is_some()) || under(s, p.session(), id))
         })
         .collect()
@@ -344,7 +343,7 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
                 .gap(8.0)
                 .child(answer("perm-deny", opencode_i18n::t!("ui.permission.deny"), Variant::Ghost, "reject"))
                 // `session-permission-dock.tsx:55` (`opencode#67687`): hide Allow always when `save` is empty.
-                .children(can_save.then(|| answer("perm-always", opencode_i18n::t!("ui.permission.allowAlways"), Variant::Neutral, "always")))
+                .children((can_save && s.dock_allow_always(&session)).then(|| answer("perm-always", opencode_i18n::t!("ui.permission.allowAlways"), Variant::Neutral, "always")))
                 .child(answer("perm-once", opencode_i18n::t!("ui.permission.allowOnce"), Variant::Submit, "once")),
         );
     // Its own card (`dock-prompt[data-kind="permission"]`): mask the tray edge behind the card

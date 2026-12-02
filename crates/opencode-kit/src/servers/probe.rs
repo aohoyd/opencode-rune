@@ -164,7 +164,7 @@ pub(super) fn get_json(http: &HttpBase, path: &str, timeout: Duration) -> Result
     server.get_json(path, None, timeout).map(|(v, _)| v).map_err(|e| match e.kind {
         WireKind::TimedOut => RequestError::Timeout,
         WireKind::Status { status, .. } => RequestError::Status(status),
-        WireKind::Unreachable(_) | WireKind::Dropped(_) | WireKind::Tls(_) | WireKind::Other(_) => RequestError::Transport(e.to_string()),
+        WireKind::AccessPolicy(_) | WireKind::Unreachable(_) | WireKind::Dropped(_) | WireKind::Tls(_) | WireKind::Other(_) => RequestError::Transport(e.to_string()),
         WireKind::Redirected { .. } | WireKind::NotOpenCode { .. } | WireKind::TooLarge { .. } | WireKind::PartialOutput { .. } | WireKind::Shape(_) => RequestError::Body(e.to_string()),
     })
 }

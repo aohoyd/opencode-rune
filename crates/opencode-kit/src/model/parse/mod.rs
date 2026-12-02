@@ -42,6 +42,7 @@ pub fn parse_session(p: &Value) -> SessionInfo {
         archived: OptTimestamp::from_option(p["time"]["archived"].as_i64()),
         metadata: SessionMetadata::from_ref(&p["metadata"]),
         cold: SessionCold::pack(revert, custom_outcome),
+        has_legacy_rules: crate::access::has_legacy_rules(&p["permissions"]),
         browser: BrowserGrant::of(&p["permissions"]),
     }
 }

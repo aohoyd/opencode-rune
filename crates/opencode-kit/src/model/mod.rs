@@ -292,6 +292,7 @@ pub struct SessionInfo {
     pub cold: Option<Box<SessionCold>>,
     /// Whether a desktop holds the session's browser.
     pub browser: BrowserGrant,
+    pub has_legacy_rules: bool,
 }
 
 impl Clone for SessionInfo {
@@ -315,6 +316,7 @@ impl Clone for SessionInfo {
             metadata: self.metadata.clone(),
             cold: self.cold.clone(),
             browser: self.browser,
+            has_legacy_rules: self.has_legacy_rules,
         }
     }
 }

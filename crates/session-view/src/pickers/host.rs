@@ -73,6 +73,13 @@ pub trait PickerHost: ComposerHost {
             .or_else(|| self.picker_extra_variants(key).map(std::borrow::Cow::Owned))
     }
     fn picker_model_rows(&self, rows: Vec<Item>) -> Vec<Item> { rows }
+    /// Local coding harnesses expose Build and Plan through the agent control.
+    fn picker_local_mode(&self) -> Option<&'static str> { None }
+    fn picker_mode_title(&self) -> &'static str { Kind::Agent.choose_label() }
+    fn picker_mode_label(&self) -> String { capitalize(&self.selection().agent) }
+    fn picker_mode_rows(&self) -> Option<Vec<Item>> { None }
+    fn picker_mode_checked(&self, key: &str) -> bool { key == self.selection().agent }
+    fn picker_mode_choose(&mut self, _key: &str) -> bool { false }
     fn picker_model_override(&self) -> Option<ModelRef> { None }
     fn picker_choose_model(&mut self, _key: &str, _effort: Option<&str>) -> bool { false }
 
@@ -130,6 +137,7 @@ pub trait PickerHost: ComposerHost {
             Some(pick) => self.with_inherited(pick.clone()),
             None => self.durable(),
         };
+        if let Some(mode) = self.picker_local_mode() { selected.agent = mode.into(); }
         if let Some(model) = self.picker_model_override() { selected.model = model; }
         selected
     }
@@ -187,6 +195,8 @@ pub trait PickerHost: ComposerHost {
         let pk = self.pickers();
         match kind {
             Kind::Model => self.picker_model_rows(model_items(pk)),
+            Kind::Agent if self.picker_local_mode().is_some() => ["build", "plan"].into_iter()
+                .map(|mode| Item::new(mode, capitalize(mode))).collect(),
             Kind::Agent => pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
@@ -198,6 +208,7 @@ pub trait PickerHost: ComposerHost {
     }
 
     fn picker_items(&self) -> Vec<Item> {
+        if self.pickers().open() == Some(Kind::Agent) && let Some(rows) = self.picker_mode_rows() { return rows; }
         self.pickers().open().map_or_else(Vec::new, |kind| self.picker_items_for(kind))
     }
 
@@ -308,7 +319,8 @@ pub trait PickerHost: ComposerHost {
         if opening_agent {
             self.picker_agent_opening(tx);
         }
-        let item_keys: Vec<String> = self.picker_items_for(kind).into_iter().map(|i| i.key).collect();
+        let opening_items = if kind == Kind::Agent { self.picker_mode_rows() } else { None };
+        let item_keys: Vec<String> = opening_items.unwrap_or_else(|| self.picker_items_for(kind)).into_iter().map(|i| i.key).collect();
         let pk = self.pickers_mut();
         let eff = menu::step(&mut pk.menu, menu::Event::Open { kind, gesture, items: &item_keys });
         pk.search = TextEdit::new("");
@@ -390,6 +402,7 @@ pub trait PickerHost: ComposerHost {
                 // Picking the agent already shown changes nothing (`selection-machine.ts`
                 // `editSelection`).
                 if selected.agent == key { return true; }
+                if key == "plan" { pk.previous_agent.insert(session.clone(), selected.agent.clone()); }
                 // In an open session the agent it leaves keeps the model and effort it showed,
                 // for when it is picked again (`selection-machine.ts` `editSelection`). A draft
                 // keeps only a model that was picked for the agent, which the pick remembered
@@ -462,7 +475,10 @@ pub trait PickerHost: ComposerHost {
             self.picker_choose_project(key, tx);
             return;
         }
-        if !self.apply_selection_for(kind, key) { return; }
+        if kind == Kind::Agent && self.picker_mode_rows().is_some() {
+            if !self.picker_mode_choose(key) { return; }
+            if key == "toggle/plan" { return; }
+        } else if !self.apply_selection_for(kind, key) { return; }
         tx.color_motion(rune::Spring::NONE);
         self.close_picker_with(menu::CloseReason::Picked, tx);
     }

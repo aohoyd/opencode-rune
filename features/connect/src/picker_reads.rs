@@ -726,7 +726,7 @@ fn is_retryable_catalog_error(err: &opencode_kit::wire_error::WireError) -> bool
         | WireKind::NotOpenCode { .. }
         | WireKind::Shape(_)
         | WireKind::TooLarge { .. }
-        | WireKind::PartialOutput { .. } => false,
+        | WireKind::AccessPolicy(_) | WireKind::PartialOutput { .. } => false,
     }
 }
 

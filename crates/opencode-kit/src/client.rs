@@ -450,10 +450,11 @@ impl Server {
     /// session) switches the session's agent, then its model, before it's admitted. A queued one
     /// mustn't reconfigure the turn it waits behind, so it only records its choice.
     pub(crate) fn apply_choice(&self, session: &str, prompt: &Prompt) -> Result<(), WireError> {
+        let agent_applied = self.apply_access(session, prompt).map_err(WireError::access_policy)?;
         if prompt.delivery == Some(Delivery::Queue) {
             return Ok(());
         }
-        if let Some(agent) = &prompt.agent {
+        if !agent_applied && let Some(agent) = &prompt.agent {
             self.switch_agent(session, agent)?;
         }
         if let Some(m) = &prompt.model {
@@ -522,44 +523,20 @@ impl Server {
         self.create(serde_json::json!({ "location": { "directory": directory } }))
     }
 
-    /// `create_session` under `id`, running `agent` and `model` from the start (Desktop's
-    /// `session.create` from the new-session page), so its first prompt needs no switches.
-    pub fn create_session_as(&self, id: &str, directory: &str, agent: Option<&str>, model: Option<&model::ModelRef>) -> Result<SessionInfo, WireError> {
-        let mut body = serde_json::json!({ "id": id, "location": { "directory": directory } });
-        if let Some(agent) = agent {
-            body["agent"] = agent.into();
-        }
-        if let Some(m) = model {
-            body["model"] = serde_json::json!({ "id": m.id, "providerID": m.provider });
-            if !m.variant.is_empty() && m.variant != "default" {
-                body["model"]["variant"] = m.variant.clone().into();
-            }
-        }
-        self.create(body)
-    }
-
-    fn create(&self, body: Value) -> Result<SessionInfo, WireError> {
-        let v = self.write("POST", "/api/session", Some(body))?;
-        let info = model::parse_session(v.get("data").unwrap_or(&v));
-        if info.id.is_empty() { Err(WireError::new("POST", "/api/session", WireKind::Shape("no session in the reply".into()))) } else { Ok(info) }
-    }
-
     /// Create and admit the first prompt, calling `after_create` between `POST /api/session` and
     /// `POST /prompt` (used by the fail-open `<= 1 s` new-session browser-attach gate).
     pub fn start_as(&self, id: &str, directory: &str, prompt: &Prompt, after_create: impl FnOnce(&SessionInfo)) -> Result<SessionInfo, WireError> {
-        let created = self.create_session_as(id, directory, prompt.agent.as_deref(), prompt.model.as_ref());
-        // The create already chose the agent and model, so no switches before the prompt.
-        let sent = created.as_ref().map_err(WireError::clone).and_then(|info| {
-            after_create(info);
-            let prompt = self.with_mentions(Some(directory), id, prompt);
-            self.write_bytes(&format!("/api/session/{id}/prompt"), prompt.body_bytes(), Expect::Prompt(prompt.id.as_deref()))
-        });
+        let info = self.create_with_access(id, directory, prompt.agent.as_deref(), prompt.model.as_ref(), prompt.access)?;
+        after_create(&info);
+        if prompt.access.is_some() { self.apply_access(id, prompt).map_err(WireError::access_policy)?; }
+        let prompt = self.with_mentions(Some(directory), id, prompt);
+        let sent = self.write_bytes(&format!("/api/session/{id}/prompt"), prompt.body_bytes(), Expect::Prompt(prompt.id.as_deref()));
         match sent {
-            Ok(_) => created,
+            Ok(_) => Ok(info),
             Err(e) => {
                 // A lost reply may be the only missing part of a successful first turn.
                 // Deleting the session then destroys both the message and its receipt.
-                if created.is_ok() && (e.is_skill_load_error() || matches!(e.kind, WireKind::Status { status, .. } if (400..500).contains(&status) && ![408, 409, 425, 429].contains(&status))) {
+                if e.is_skill_load_error() || matches!(e.kind, WireKind::Status { status, .. } if (400..500).contains(&status) && ![408, 409, 425, 429].contains(&status)) {
                     self.delete_session(id).ok();
                 }
                 Err(e)

@@ -5,6 +5,7 @@
 #[cfg(target_arch = "wasm32")]
 extern crate ureq_web as ureq;
 
+pub mod access;
 pub mod client;
 pub use client::browser_rpc;
 pub use client::mcp as client_mcp;

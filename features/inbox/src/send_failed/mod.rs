@@ -156,6 +156,7 @@ pub trait SendFailedHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback
         let _ = (session, entry, files, paths, quotes);
     }
     /// Currently selected composer `(agent, model)` pair (used by `retry_restored`).
+    fn picked_access(&self) -> Option<opencode_kit::access::Access> { None }
     fn picked_choice(&self) -> (Option<String>, Option<ModelRef>) {
         (None, None)
     }
@@ -559,7 +560,10 @@ pub fn send_failed(host: &mut dyn SendFailedHost, id: &str, error: &WireError) -
             return true;
         }
         eprintln!("opencode-rune: prompt send failed: {error}");
-        let why = if error.is_skill_load_error() {
+        let policy_error = matches!(error.kind, opencode_kit::wire_error::WireKind::AccessPolicy(_));
+        let why = if let opencode_kit::wire_error::WireKind::AccessPolicy(message) = &error.kind {
+            message.clone()
+        } else if error.is_skill_load_error() {
             error.message().map(str::to_owned).unwrap_or_else(|| reason::words(error).to_owned())
         } else {
             reason::words(error).to_owned()
@@ -572,7 +576,7 @@ pub fn send_failed(host: &mut dyn SendFailedHost, id: &str, error: &WireError) -
                 outbox::Operation::Worktree { .. } | outbox::Operation::Revert => false,
                 _ => true,
             };
-            let verdict = if error.is_skill_load_error() || code.is_some_and(|n| (400..500).contains(&n) && !matches!(n, 408 | 425 | 429)) {
+            let verdict = if policy_error || error.is_skill_load_error() || code.is_some_and(|n| (400..500).contains(&n) && !matches!(n, 408 | 425 | 429)) {
                 Verdict::Rejected
             } else if code.is_none() && error.failed_for_sure() && not_started {
                 Verdict::Unsent

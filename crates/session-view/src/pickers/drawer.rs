@@ -178,11 +178,16 @@ fn action<S: PickerHost>(p: &Pal, a: ModelAction) -> El {
 /// The agent's or effort's choices as a drawer's card (`session-mobile-view-options`' look).
 fn menu<S: PickerHost>(s: &S, p: &Pal, kind: Kind) -> El {
     let selected = s.picker_current(kind);
+    let mut group = String::new();
     s.picker_items().into_iter().fold(
         col().key("picker-drawer-menu").w_full().gap(2.0).padding(2.0).radius(6.0).fill(if p.dark { p.layer1 } else { p.bg_base }).elevate(p.raised),
         |card, item| {
+            let card = if kind == Kind::Agent && !item.group.is_empty() && item.group != group {
+                group.clone_from(&item.group);
+                card.child(text(if item.heading.is_empty() { group.clone() } else { item.heading.clone() }).font(MENU).color(p.muted).ml(12.0))
+            } else { card };
             let pick = item.key.clone();
-            let on = item.key == selected;
+            let on = if kind == Kind::Agent { s.picker_mode_checked(&item.key) } else { item.key == selected };
             card.child(
                 row()
                     .key(format!("option-{}", item.key))
@@ -200,8 +205,9 @@ fn menu<S: PickerHost>(s: &S, p: &Pal, kind: Kind) -> El {
                     .hover(if on { rune::Color::TRANSPARENT } else { p.hover })
                     .hover_motion(INSTANT, INSTANT)
                     .on_press(move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&pick, tx))
-                    .child(text(item.label.clone()).font(MENU).color(p.text).truncate().grow(1.0).shrink().min_w(0.0))
-                    .children(on.then(|| icon(&ic::CHECK, 16.0).color(p.icon_muted).ml(4.0))),
+                    .child(col().grow(1.0).shrink().min_w(0.0).child(text(item.label.clone()).font(MENU).color(p.text).truncate()).children((!item.note.is_empty()).then(|| text(item.note).font(MENU).color(p.muted).truncate())))
+                    .children((item.key == "toggle/plan").then(|| super::view::plan_switch(s, p)))
+                    .children((on && item.key != "toggle/plan").then(|| icon(&ic::CHECK, 16.0).color(p.icon_muted).ml(4.0))),
             )
         },
     )

@@ -198,7 +198,8 @@ pub fn model_label_w(k: &rune_knobs::Knobs, m: &ModelRef, provider: Option<&str>
 fn wrap<S: PickerHost>(s: &S, p: &Pal, kind: Kind, button: El) -> El {
     // A new label resizes it and moves its neighbours in the choice, with no glide.
     let open_here = s.pickers().open() == Some(kind);
-    let mut button = button.label(kind.choose_label()).motion(Spring::NONE);
+    let title = if kind == Kind::Agent { s.picker_mode_title() } else { kind.choose_label() };
+    let mut button = button.label(title).motion(Spring::NONE);
     if kind != Kind::Model {
         button = button.expanded(open_here);
     }
@@ -208,7 +209,7 @@ fn wrap<S: PickerHost>(s: &S, p: &Pal, kind: Kind, button: El) -> El {
     // Official wraps toolbar pickers in `<Tooltip placement="top">` with their shortcut keycaps,
     // inactive while the menu is open or in narrow mobile drawers (`editor.tsx:498-524,1158-1166`).
     if !open_here && !(crate::style::narrow() && kind != Kind::Project) {
-        button = button.help(kind.choose_label()).help_above();
+        button = button.help(title).help_above();
         if let Some(bind) = match kind {
             Kind::Agent => Some(opencode_ui::keymap::Bind::Agent),
             Kind::Model => Some(opencode_ui::keymap::Bind::Model),
@@ -230,7 +231,7 @@ pub fn agent_icon<S: PickerHost>(s: &S, p: &Pal, name: &str) -> El {
     let b = el()
         .key(Kind::Agent.key())
         .role("button")
-        .label_static(opencode_i18n::t!("ui.promptInput.chooseAgent"))
+        .label_static(s.picker_mode_title())
         .expanded(open_here)
         .size(28.0, 28.0)
         .radius(6.0)
@@ -243,7 +244,7 @@ pub fn agent_icon<S: PickerHost>(s: &S, p: &Pal, name: &str) -> El {
     if open_here {
         b.fill(p.pressed)
     } else {
-        b.help(format!("{} ({name})", opencode_i18n::t!("ui.promptInput.chooseAgent")))
+        b.help(format!("{} ({name})", s.picker_mode_title()))
             .help_above()
             .hover(p.hover)
             .press(p.pressed)
@@ -277,7 +278,7 @@ pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     let model = selected.model;
     let mut out = Vec::new();
     if s.picker_show_agent() {
-        out.push(trigger(s, p, Kind::Agent, &capitalize(&selected.agent), p.muted, true));
+        out.push(trigger(s, p, Kind::Agent, &s.picker_mode_label(), p.muted, true));
     }
     let name = s.pickers().model_name(&model);
     let provider = s.pickers().provider_label(&model);
@@ -317,6 +318,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         Kind::Project => 240.0,
         // `fitMenuToOptions` (`packages/app/src/composer/editor/editor.tsx`, opencode#60026): the
         // agent menu is as wide as its longest option, with 24 pt before the check.
+        Kind::Agent if items.iter().any(|i| !i.note.is_empty()) => 360.0,
         Kind::Agent => hug(24.0),
         // `min-width: 160px` (`packages/ui/src/navigation/menu/menu.css`), wider for a longer option.
         Kind::Effort | Kind::Model => hug(MENU.gap).max(160.0),
@@ -340,6 +342,13 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         let key = item.key.clone();
         let is_active = active.as_deref() == Some(key.as_str());
         let mut o = Opt::new(format!("option-{key}"), item.label.clone()).active(is_active).checked(!is_add && item.key == selected);
+        if kind == Kind::Agent {
+            o = o.checked(s.picker_mode_checked(&key));
+            if key == "toggle/plan" {
+                o = o.role("menuitemcheckbox").checked(false).trailing(plan_switch(s, p));
+            }
+            if !item.note.is_empty() { o = o.after(text(item.note.clone()).font(UI).color(p.muted).truncate()); }
+        }
         if is_add {
             let tone = if is_active { crate::keycap::Tone::Selected } else { crate::keycap::Tone::Row };
             o = o.role("menuitem").lead(icon(&ic::PLUS, 16.0).color(p.icon_muted)).trailing(crate::keycap::chord(p, crate::keymap::Bind::OpenProject.keycaps(), crate::keycap::Size::Md, tone).key("hint"));
@@ -360,7 +369,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         .focusable(true)
         .tab_index(-1)
         .no_focus_ring();
-        if is_add {
+        if is_add || kind == Kind::Agent && item.key == "toggle/plan" {
             footer = Some(row);
         } else {
             list.option(row, is_active);
@@ -378,4 +387,12 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         menu = menu.child(col().key("picker-footer").w_full().padding(MENU.inset).child(add_row));
     }
     pop::place(s.knobs(), menu, kind.key(), Side::Top, Align::Start, 6.0)
+}
+
+
+pub(super) fn plan_switch<S: PickerHost>(s: &S, p: &Pal) -> El {
+    rune_kit::Switch::new(s.picker_mode_checked("toggle/plan"))
+        .web().label(opencode_i18n::t!("rune.composer.access.plan")).hide_label()
+        .on_toggle_tx(|s: &mut S, tx| s.choose_picker_tx("toggle/plan", tx))
+        .build(crate::palette::kit(p))
 }

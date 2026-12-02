@@ -12,23 +12,10 @@ pub(super) mod touch;
 // ---------------------------------------------------------------------------------------------
 // Composer and status bar
 
-/// Precomputed untracked inputs for `composer-dock`, shared with the enclosing `session` page
-/// region so global edge-slot updates (4 Hz `window.bottom` / `window.right`) reuse the whole
-/// session subtree without double-hashing `composer_surfaces_version`.
-pub(super) fn composer_dock_hash(
-    s: &App,
-    p: &Pal,
-    composer_surfaces_ver: u64,
-    pill_tip_ver: u64,
-    known_session_ver: Option<(&str, u64)>,
-) -> u64 {
-    use std::hash::{Hash, Hasher};
+pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
     let (session_ver, is_child) = match &*s.route {
         Route::Session { id, .. } => (
-            Some(known_session_ver.filter(|(k, _)| *k == id).map_or_else(
-                || crate::plugin_host::services::session_version(s, id),
-                |(_, v)| v,
-            )),
+            Some(crate::plugin_host::services::session_version(s, id)),
             s.session(id).is_some_and(|i| i.parent.is_some()),
         ),
         _ => (None, false),
@@ -48,28 +35,14 @@ pub(super) fn composer_dock_hash(
         session_view::scroller::device_scale().to_bits(),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
-        composer_surfaces_ver,
-        (pill_tip_ver, crate::plugin_host::services::composer_state::ghost_version(s)),
+        crate::plugin_host::composer_surfaces_version(s),
+        (
+            crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]),
+            crate::plugin_host::services::composer_state::ghost_version(s),
+        ),
         (session_ver, is_child),
         rune::Tracked::untracked(&s.composer),
     );
-    let mut h = std::hash::DefaultHasher::new();
-    inputs.hash(&mut h);
-    h.finish()
-}
-
-pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
-    let hash = composer_dock_hash(
-        s,
-        p,
-        crate::plugin_host::composer_surfaces_version(s),
-        crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]),
-        None,
-    );
-    composer_dock_with(s, p, hash)
-}
-
-pub(super) fn composer_dock_with(s: &App, p: &Pal, inputs: impl std::hash::Hash) -> El {
     rune::region_with("composer-dock", inputs, || {
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
@@ -151,6 +124,8 @@ impl session_view::dock::DockHost for App {
     fn dock_parent(&self, id: &str) -> Option<String> {
         self.session(id).and_then(|i| i.parent.as_deref().map(str::to_owned))
     }
+    fn dock_auto_accepts_session(&self, id: &str) -> bool { self.auto_accepts(id) }
+    fn dock_allow_always(&self, id: &str) -> bool { !crate::pickers::access::managed(self, id) }
     fn dock_session_label(&self, id: &str) -> Option<String> {
         let info = self.session(id)?;
         let title = info.title.trim();
@@ -305,40 +280,22 @@ impl ComposerHost for App {
         for path in files {
             let before_inline = self.composer_ext.attach.files.len();
             let before_paths = self.composer_ext.attach.paths.len();
-            let is_image_ext = crate::attachments::native_mime(path).is_some_and(|m| m.starts_with("image/"));
+            let is_image = crate::attachments::native_mime(path).is_some_and(|m| m.starts_with("image/"));
             let path_str = path.to_string_lossy().into_owned();
-            let normalized: std::path::PathBuf = path.components().collect();
-            let norm_str = normalized.to_string_lossy();
-            let existing_dir = self
+            let existing_path_key = self
                 .composer_ext
                 .attach
                 .paths
                 .iter()
-                .any(|p| (p.path == path_str || p.path == norm_str.as_ref()) && p.mime == opencode_kit::prompt::DIRECTORY_MIME);
-            let existing_image_path_key = self
-                .composer_ext
-                .attach
-                .paths
-                .iter()
-                .find(|p| p.path == path_str && p.mime.starts_with("image/"))
+                .find(|p| p.path == path_str)
                 .map(|p| opencode_kit::prompt::path_attachment_key(&p.path));
             self.attach_path(path);
-            let added_image_key = if self.composer_ext.attach.files.len() > before_inline {
-                self.composer_ext
-                    .attach
-                    .files
-                    .last()
-                    .filter(|f| f.mime.starts_with("image/"))
-                    .map(opencode_kit::prompt::inline_attachment_key)
+            let added_key = if self.composer_ext.attach.files.len() > before_inline {
+                self.composer_ext.attach.files.last().map(opencode_kit::prompt::inline_attachment_key)
             } else if self.composer_ext.attach.paths.len() > before_paths {
-                self.composer_ext
-                    .attach
-                    .paths
-                    .last()
-                    .filter(|p| p.mime.starts_with("image/"))
-                    .map(|p| opencode_kit::prompt::path_attachment_key(&p.path))
-            } else if is_image_ext && !existing_dir {
-                existing_image_path_key.or_else(|| {
+                self.composer_ext.attach.paths.last().map(|p| opencode_kit::prompt::path_attachment_key(&p.path))
+            } else if is_image {
+                existing_path_key.or_else(|| {
                     let name = crate::attachments::name_of(path);
                     self.composer_ext
                         .attach
@@ -351,7 +308,8 @@ impl ComposerHost for App {
                 None
             };
             if normal
-                && let Some(key) = added_image_key
+                && is_image
+                && let Some(key) = added_key
             {
                 let pairs = composer_attachment_pairs(self);
                 let labels = crate::mentions::attachment_mention_labels(&pairs, &self.composer);
@@ -564,7 +522,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     } else {
         model::effort_label(&model.variant)
     };
-    let agent = s.picker_show_agent().then(|| model::capitalize(&selected.agent));
+    let agent = (s.settings.show_agent || s.subagent_page().is_some()).then(|| s.picker_mode_label());
     let model_name = s.composer_ext.pickers.model_name(&model);
     let provider = s.composer_ext.pickers.provider_label(&model);
     // What the model's button measures to: the provider, its slash's 6 pt either side, the name,
@@ -604,7 +562,10 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
         let has_queue = !editing
             && matches!(&*s.route, Route::Session { id, .. } if !crate::queue::rows(s, id).is_empty());
         (queues || editing)
-            .then(|| crate::queue::alternate_hint_for_room::<App>(p, "room", s.layout.narrow.sm(), steer, has_queue))
+            .then(|| {
+                let room = rune::memo::layout_size("room").map_or(f32::INFINITY, |[w, _]| w);
+                crate::queue::alternate_hint::<App>(p, room, s.layout.narrow.sm(), steer, has_queue)
+            })
             .flatten()
     };
     out.push(spacer().key("room").h(28.0).min_w(0.0).justify_end().center_y().children(actions));

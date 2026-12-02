@@ -209,6 +209,8 @@ pub struct PickerCatalog {
     /// Whether `/api/agent` lists any explicitly custom (non-built-in) selectable agent.
     pub has_custom_agent: bool,
     /// Each agent's configured model (`/api/agent`'s `model`), which it switches to when picked.
+    pub previous_agent: HashMap<String, String>,
+    pub permission_agents: std::collections::HashSet<String>,
     pub agent_models: SharedAgentModels,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
@@ -458,6 +460,7 @@ impl Pickers {
         let cat = &mut *self.catalog;
         cat.set_agents_arc(Arc::new(shared::ParsedAgents { agents, agent_models, has_custom_agent }));
         cat.cache.active_agents = 0;
+        self.permission_agents = agents.as_array().into_iter().flatten().filter(|a| a["permissions"].is_array()).filter_map(|a| a["id"].as_str().map(str::to_owned)).collect();
     }
 
     /// The server's `/api/config` documents: the last that names a `model` decides, as

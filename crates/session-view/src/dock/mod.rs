@@ -34,6 +34,8 @@ pub trait DockHost: ComposerHost {
         None
     }
     /// Whether permissions are answered without asking.
+    fn dock_auto_accepts_session(&self, _session: &str) -> bool { self.dock_auto_accept() }
+    fn dock_allow_always(&self, _session: &str) -> bool { true }
     fn dock_auto_accept(&self) -> bool {
         false
     }
