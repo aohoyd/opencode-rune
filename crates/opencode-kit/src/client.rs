@@ -406,6 +406,7 @@ impl Server {
 
     /// `POST /session/:id/prompt`. Tests point this at a local mock, never the live server.
     pub fn send_prompt(&self, session: &str, text: &str) -> Result<(), WireError> {
+        self.clear_legacy_access(session)?;
         self.write("POST", &format!("/api/session/{session}/prompt"), Some(serde_json::json!({ "text": text }))).map(|_| ())
     }
 
@@ -450,8 +451,12 @@ impl Server {
     /// session) switches the session's agent, then its model, before it's admitted. A queued one
     /// mustn't reconfigure the turn it waits behind, so it only records its choice.
     pub(crate) fn apply_choice(&self, session: &str, prompt: &Prompt) -> Result<(), WireError> {
+        self.clear_legacy_access(session)?;
         if prompt.delivery == Some(Delivery::Queue) {
             return Ok(());
+        }
+        if let Some(agent) = &prompt.agent {
+            self.switch_agent(session, agent)?;
         }
         if let Some(m) = &prompt.model {
             self.switch_model(session, m)?;
@@ -522,10 +527,6 @@ impl Server {
     /// `create_session` under `id`, running `agent` and `model` from the start (Desktop's
     /// `session.create` from the new-session page), so its first prompt needs no switches.
     pub fn create_session_as(&self, id: &str, directory: &str, agent: Option<&str>, model: Option<&model::ModelRef>) -> Result<SessionInfo, WireError> {
-        self.create_with_access(id, directory, agent, model, None)
-    }
-
-    fn create_with_access(&self, id: &str, directory: &str, agent: Option<&str>, model: Option<&model::ModelRef>, access: Option<crate::access::Access>) -> Result<SessionInfo, WireError> {
         let mut body = serde_json::json!({ "id": id, "location": { "directory": directory } });
         if let Some(agent) = agent {
             body["agent"] = agent.into();
@@ -536,10 +537,10 @@ impl Server {
                 body["model"]["variant"] = m.variant.clone().into();
             }
         }
-        self.create_with_policy(body, directory, agent, access)
+        self.create(body)
     }
 
-    pub(crate) fn create(&self, body: Value) -> Result<SessionInfo, WireError> {
+    fn create(&self, body: Value) -> Result<SessionInfo, WireError> {
         let v = self.write("POST", "/api/session", Some(body))?;
         let info = model::parse_session(v.get("data").unwrap_or(&v));
         if info.id.is_empty() { Err(WireError::new("POST", "/api/session", WireKind::Shape("no session in the reply".into()))) } else { Ok(info) }
@@ -548,9 +549,9 @@ impl Server {
     /// Create and admit the first prompt, calling `after_create` between `POST /api/session` and
     /// `POST /prompt` (used by the fail-open `<= 1 s` new-session browser-attach gate).
     pub fn start_as(&self, id: &str, directory: &str, prompt: &Prompt, after_create: impl FnOnce(&SessionInfo)) -> Result<SessionInfo, WireError> {
-        let info = self.create_with_access(id, directory, prompt.agent.as_deref(), prompt.model.as_ref(), prompt.access)?;
+        let info = self.create_session_as(id, directory, prompt.agent.as_deref(), prompt.model.as_ref())?;
         after_create(&info);
-        self.verify_first_prompt_access(id, prompt)?;
+        if crate::access::has_legacy_rules(&info.permissions) { self.clear_legacy_access(id)?; }
         let prompt = self.with_mentions(Some(directory), id, prompt);
         let sent = self.write_bytes(&format!("/api/session/{id}/prompt"), prompt.body_bytes(), Expect::Prompt(prompt.id.as_deref()));
         match sent {

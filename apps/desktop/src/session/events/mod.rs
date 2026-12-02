@@ -405,7 +405,6 @@ impl App {
             && let Some(session) = self.sessions.iter_mut().find(|s| s.id == sid) {
             session.permissions = data["permissions"].clone();
             session.browser = opencode_kit::model::BrowserGrant::of(&data["permissions"]);
-            crate::pickers::access::confirmed(self, "opencode", &sid, opencode_kit::access::current(&data["permissions"]));
         }
         if crate::recent_page::reloads_on(ty, data) {
             self.schedule_recent_reload();

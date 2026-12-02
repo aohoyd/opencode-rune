@@ -18,12 +18,12 @@ pub mod flyout;
 pub mod go_badge;
 pub mod go_meter;
 mod host;
-mod model_order;
 pub mod hover;
 pub mod manage;
 pub use opencode_ui::provider_mark as mark;
 pub mod menu;
 pub mod plan;
+mod order;
 pub mod prefs;
 pub mod provider_box;
 pub use opencode_search::model_search as search;
@@ -209,8 +209,6 @@ pub struct PickerCatalog {
     /// Whether `/api/agent` lists any explicitly custom (non-built-in) selectable agent.
     pub has_custom_agent: bool,
     /// Each agent's configured model (`/api/agent`'s `model`), which it switches to when picked.
-    pub previous_agent: HashMap<String, String>,
-    pub permission_agents: std::collections::HashSet<String>,
     pub agent_models: SharedAgentModels,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
@@ -307,18 +305,41 @@ impl Pickers {
         pick
     }
 
+    /// Whether the catalog lists any explicitly custom (non-built-in) selectable agent
+    /// (`packages/app/src/providers/models/agent.ts:1-3` `hasCustomAgent`,
+    /// `packages/app/src/providers/models/selection.tsx:343`). V1 marks built-in agents
+    /// `native: true` and config-defined agents `native: false`; V2 `/api/agent` omits `native`,
+    /// where `build` and `plan` are the only built-in non-subagent, non-hidden agents
+    /// (`packages/core/src/plugin/{agent,plan}.ts`).
+    pub fn has_custom_agent(&self) -> bool {
+        self.catalog.has_custom_agent
+    }
+
+    /// Whether the composer should show the agent selector for `scope` with server-confirmed
+    /// `running` agent: when a custom agent exists, the agent menu is open, or the resolved active
+    /// agent is non-default (such as `plan`) so the user can see it and switch back to `build`.
+    pub fn should_show_agent(&self, scope: &str, running: Option<&str>) -> bool {
+        if self.has_custom_agent() || self.open() == Some(Kind::Agent) {
+            return true;
+        }
+        let picked = self.selections.get(scope).map(|p| p.agent.as_str()).filter(|a| !a.is_empty());
+        let running = running.filter(|a| !a.is_empty());
+        let default = self.catalog.agents.first().map_or("build", String::as_str);
+        picked.or(running).unwrap_or(default) != "build"
+    }
+
     /// A session need not name its agent, so a pick and the server's confirmation compare
     /// through the same default (`packages/app/src/providers/models/selection.tsx:425-430`,
     /// `packages/app/src/providers/models/agent.ts:5-7`). The server puts the configured
     /// `default_agent` first in `/api/agent` (`packages/core/src/agent.ts:53-70`), falling back
-    /// to `build` and then the first selectable primary agent; when the agent picker is hidden,
+    /// to `build` and then the first selectable primary agent; when agent switching is disabled,
     /// `build` is preferred when available.
-    pub fn effective_agent<'a>(&'a self, agent: &'a str, show_agent: bool) -> &'a str {
+    pub fn effective_agent<'a>(&'a self, agent: &'a str, agent_enabled: bool) -> &'a str {
         if !agent.is_empty() {
             return agent;
         }
         let cat = &*self.catalog;
-        if !show_agent && cat.agents.iter().any(|a| a == "build") {
+        if !agent_enabled && cat.agents.iter().any(|a| a == "build") {
             return "build";
         }
         cat.agents.first().map_or("build", String::as_str)
@@ -437,7 +458,6 @@ impl Pickers {
         let cat = &mut *self.catalog;
         cat.set_agents_arc(Arc::new(shared::ParsedAgents { agents, agent_models, has_custom_agent }));
         cat.cache.active_agents = 0;
-        self.permission_agents = agents.as_array().into_iter().flatten().filter(|a| a["permissions"].is_array()).filter_map(|a| a["id"].as_str().map(str::to_owned)).collect();
     }
 
     /// The server's `/api/config` documents: the last that names a `model` decides, as
@@ -625,17 +645,29 @@ fn parse_model_list(models: &Value, names: &HashMap<String, String>, now: i64) -
     }).collect()
 }
 
-fn parse_agents_parts(agents: &Value) -> (Vec<String>, HashMap<String, ModelRef>) {
+fn is_builtin_agent(id: &str) -> bool {
+    matches!(id, "build" | "plan")
+}
+
+fn parse_agents_parts(agents: &Value) -> (Vec<String>, HashMap<String, ModelRef>, bool) {
     let s = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_owned();
     let agents: Vec<&Value> = agents.as_array().into_iter().flatten()
         .filter(|a| a["mode"].as_str() != Some("subagent") && !a["hidden"].as_bool().unwrap_or(false)).collect();
-    let list = agents.iter().filter_map(|a| a["id"].as_str()).map(str::to_owned).collect();
+    fn id_of(a: &Value) -> Option<&str> {
+        a["id"].as_str().or_else(|| a["name"].as_str())
+    }
+    let list = agents.iter().copied().filter_map(id_of).map(str::to_owned).collect();
+    let has_custom = agents.iter().any(|a| match a["native"].as_bool() {
+        Some(native) => !native,
+        None => id_of(a).is_some_and(|id| !is_builtin_agent(id)),
+    });
     let agent_models = agents.iter().filter_map(|a| {
+        let id = id_of(a)?;
         let m = &a["model"];
         let model = ModelRef { id: s(m, "id"), provider: s(m, "providerID"), variant: s(m, "variant") };
-        (!model.id.is_empty()).then(|| (s(a, "id"), model))
+        (!model.id.is_empty()).then(|| (id.to_owned(), model))
     }).collect();
-    (list, agent_models)
+    (list, agent_models, has_custom)
 }
 
 fn parse_config_value(config: &Value) -> Option<ModelRef> {

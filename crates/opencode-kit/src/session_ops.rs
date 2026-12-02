@@ -114,7 +114,12 @@ impl Server {
     /// Pre-work for sending `prompt` from a staged revert (`composer/submit.ts`): switches agent,
     /// commits the staged revert, and switches model synchronously on the session lane.
     pub(crate) fn prepare_from_revert(&self, session: &str, prompt: &Prompt) -> Result<(), WireError> {
-        self.apply_prompt_agent(session, prompt)?;
+        self.clear_legacy_access(session)?;
+        if prompt.delivery != Some(Delivery::Queue)
+            && let Some(agent) = &prompt.agent
+        {
+            self.switch_agent(session, agent)?;
+        }
         self.revert_commit(session)?;
         if prompt.delivery != Some(Delivery::Queue)
             && let Some(m) = &prompt.model
@@ -205,6 +210,7 @@ impl Server {
 
     /// Forks `session` before `before` (`POST /api/session/:id/fork`).
     pub fn fork_session(&self, session: &str, before: Option<&str>) -> Result<SessionInfo, WireError> {
+        self.clear_legacy_access(session)?;
         let body = match before {
             Some(id) => serde_json::json!({ "before": id }),
             None => serde_json::json!({}),
@@ -278,4 +284,3 @@ impl Server {
             .collect())
     }
 }
-

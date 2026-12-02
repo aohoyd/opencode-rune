@@ -402,7 +402,6 @@ pub trait PickerHost: ComposerHost {
                 // Picking the agent already shown changes nothing (`selection-machine.ts`
                 // `editSelection`).
                 if selected.agent == key { return true; }
-                super::plan::remember(pk, &session, &selected.agent, key);
                 // In an open session the agent it leaves keeps the model and effort it showed,
                 // for when it is picked again (`selection-machine.ts` `editSelection`). A draft
                 // keeps only a model that was picked for the agent, which the pick remembered

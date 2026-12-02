@@ -49,6 +49,7 @@ impl Server {
 
     /// Admits `body` under `id` (`data.session.prompt`).
     fn admit(&self, session: &str, id: &str, body: &Value) -> Result<(), WireError> {
+        self.clear_legacy_access(session)?;
         let mut body = body.clone();
         body["id"] = id.into();
         self.write("POST", &format!("/api/session/{session}/prompt"), Some(body)).map(|_| ())

@@ -156,7 +156,6 @@ pub trait SendFailedHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback
         let _ = (session, entry, files, paths, quotes);
     }
     /// Currently selected composer `(agent, model)` pair (used by `retry_restored`).
-    fn picked_access(&self) -> Option<opencode_kit::access::Access> { None }
     fn picked_choice(&self) -> (Option<String>, Option<ModelRef>) {
         (None, None)
     }
