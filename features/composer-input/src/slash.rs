@@ -259,6 +259,11 @@ pub trait SlashHost {
         None
     }
 
+    /// Alternate command source for the active composer.
+    fn harness_items(&self) -> Option<Vec<Item>> { None }
+    fn command_prefix(&self) -> char { '/' }
+    fn command_empty(&self) -> &'static str { opencode_i18n::t!("ui.promptInput.noMatchingItems") }
+
     /// Built-in app and plugin `/` commands currently offered by the host.
     fn builtin_slash_commands(&self) -> Vec<BuiltinSlashCommand> {
         Vec::new()
@@ -306,6 +311,7 @@ pub fn slash_query(host: &dyn SlashHost) -> Option<String> {
 /// the app's in Desktop's order ([`ORDER`]), each with its description only (none for
 /// `/new` and `/terminal`) and its keys.
 pub fn slash_list(host: &dyn SlashHost) -> Vec<Item> {
+    if let Some(items) = host.harness_items() { return items; }
     let server_key = host.slash_server_key();
     let dir = host.slash_directory();
     let server = host.slash().active_commands(host.slash_is_live(), &server_key, &dir).iter().map(|c| Item {
@@ -513,18 +519,18 @@ fn prepare_commands_view(host: &dyn SlashHost, width: f32, boundary: Option<f32>
         .map(|c| PopoverRow {
             id: c.id.clone(),
             key: format!("command-{}", c.id),
-            label: format!("/{}", c.name),
+            label: format!("{}{}", host.command_prefix(), c.name),
             lead: None,
             description: c.description.clone(),
             keycaps: opencode_ui::keymap::sequence::caps(&c.keys),
         })
         .collect();
-    let label = opencode_i18n::t!("ui.promptInput.commands");
+    let label = if host.command_prefix() == '$' { opencode_i18n::t!("settings.extensions.tab.skills") } else { opencode_i18n::t!("ui.promptInput.commands") };
     let has_search = matches!(host.slash_suggest().state, Popover::CommandMenu(_));
     let spec = PopoverSpec {
         key: "commands",
         label,
-        empty: opencode_i18n::t!("ui.promptInput.noMatchingItems"),
+        empty: host.command_empty(),
         width,
         boundary,
         search: None,

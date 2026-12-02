@@ -52,6 +52,21 @@ impl SlashHost for App {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn harness_items(&self) -> Option<Vec<Item>> {
+        crate::session::agents::invocations::items(self)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn command_prefix(&self) -> char {
+        crate::session::agents::invocations::prefix(self)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn command_empty(&self) -> &'static str {
+        crate::session::agents::invocations::empty(self)
+    }
+
     fn builtin_slash_commands(&self) -> Vec<BuiltinSlashCommand> {
         let mut own: Vec<BuiltinSlashCommand> = self
             .commands()
@@ -124,6 +139,8 @@ impl App {
     }
 
     pub fn pick_command(&mut self, id: &str, menu: bool, tx: &mut Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::invocations::pick(self, id, menu) { return; }
         opencode_feature_composer_input::slash::pick_command(self, id, menu, tx);
     }
 
@@ -132,6 +149,8 @@ impl App {
     }
 
     pub fn poll_commands(&mut self, tx: &mut Tx) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(changed) = crate::session::agents::invocations::poll(self) { return changed; }
         opencode_feature_composer_input::slash::poll_commands(self, tx)
     }
 
