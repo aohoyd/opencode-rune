@@ -42,14 +42,11 @@ fn search(s: &mut App, query: &str) {
 fn open(s: &mut App, _: &mut Play<App>) {
     s.finish_stream();
     s.settings.show_agent = true;
+    s.composer_ext.pickers.load_agents(&serde_json::json!([{ "id": "build" }, { "id": "plan" }, { "id": "review" }]));
     if s.fixture_run.variant == 5 {
-        let pk = &mut s.composer_ext.pickers;
-        pk.load_agents(&serde_json::json!([
-            {"id":"build","permissions":[]}, {"id":"review","permissions":[]}, {"id":"plan","permissions":[]}
-        ]));
         s.open_picker(Kind::Agent);
     } else if s.fixture_run.variant == 1 {
-        for (kind, key) in [(Kind::Agent, "plan"), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
+        for (kind, key) in [(Kind::Agent, session_view::pickers::plan::KEY), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
             s.open_picker(kind);
             s.choose_picker(key);
         }

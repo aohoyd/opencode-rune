@@ -6,6 +6,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
 use super::{ADD_PROJECT_KEY, Choice, Effort, FAVORITES, FREE, Item, Kind, Model, ModelAction, Pickers, RECENT, Selection, hover, menu, search};
 use super::hover::ModelHover;
+use super::model_order::{newest_first, provider_rank};
 use crate::composer::ComposerHost;
 use crate::palette::Pal;
 use crate::popover::{self as pop, Nav, cycle, nav_tx};
@@ -79,6 +80,7 @@ pub trait PickerHost: ComposerHost {
     fn picker_mode_label(&self) -> String { capitalize(&self.selection().agent) }
     fn picker_mode_rows(&self) -> Option<Vec<Item>> { None }
     fn picker_mode_checked(&self, key: &str) -> bool { key == self.selection().agent }
+    fn picker_item_enabled(&self, _kind: Kind, _key: &str) -> bool { true }
     fn picker_mode_choose(&mut self, _key: &str) -> bool { false }
     fn picker_model_override(&self) -> Option<ModelRef> { None }
     fn picker_choose_model(&mut self, _key: &str, _effort: Option<&str>) -> bool { false }
@@ -275,7 +277,8 @@ pub trait PickerHost: ComposerHost {
         if pk.open() == Some(Kind::Model) {
             pk.active.resolve(items.iter().map(|i| i.key.as_str()))
         } else {
-            pk.menu.menu_active().filter(|k| items.iter().any(|i| i.key == *k)).map(str::to_owned)
+            let kind = pk.open()?;
+            pk.menu.menu_active().filter(|k| self.picker_item_enabled(kind, k) && items.iter().any(|i| i.key == *k)).map(str::to_owned)
         }
     }
 
@@ -320,7 +323,7 @@ pub trait PickerHost: ComposerHost {
             self.picker_agent_opening(tx);
         }
         let opening_items = if kind == Kind::Agent { self.picker_mode_rows() } else { None };
-        let item_keys: Vec<String> = opening_items.unwrap_or_else(|| self.picker_items_for(kind)).into_iter().map(|i| i.key).collect();
+        let item_keys: Vec<String> = opening_items.unwrap_or_else(|| self.picker_items_for(kind)).into_iter().filter(|i| self.picker_item_enabled(kind, &i.key)).map(|i| i.key).collect();
         let pk = self.pickers_mut();
         let eff = menu::step(&mut pk.menu, menu::Event::Open { kind, gesture, items: &item_keys });
         pk.search = TextEdit::new("");
@@ -468,7 +471,7 @@ pub trait PickerHost: ComposerHost {
     fn choose_picker_tx(&mut self, key: &str, tx: &mut Tx) {
         let Some(kind) = self.pickers().open() else { return };
         // Never accept a stale, filtered-out item or a non-option (including empty results).
-        if !self.picker_items().iter().any(|i| i.key == key) { return; }
+        if !self.picker_item_enabled(kind, key) || !self.picker_items().iter().any(|i| i.key == key) { return; }
         if kind == Kind::Project {
             if key != ADD_PROJECT_KEY { self.close_picker_with(menu::CloseReason::Picked, tx); }
             self.picker_choose_project(key, tx);
@@ -610,61 +613,6 @@ fn model_items(pk: &Pickers) -> Vec<Item> {
     super::workspace::apply_workspace_grouping(pk, out)
 }
 
-/// Model names in order: families by name, each family's newest version first, so
-/// "Opus 5.5" leads "Opus 5" and "Opus 4.8". Versions are runs of digits and dots.
-pub(super) fn newest_first(a: &str, b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
-    #[derive(PartialEq)]
-    enum Tok { Text(String), Num(Vec<u64>) }
-    fn toks(s: &str) -> Vec<Tok> {
-        let mut out = Vec::new();
-        let mut chars = s.chars().peekable();
-        while let Some(&c) = chars.peek() {
-            if c.is_ascii_digit() {
-                let mut run = String::new();
-                while let Some(&d) = chars.peek() {
-                    if !(d.is_ascii_digit() || d == '.') { break; }
-                    run.push(d);
-                    chars.next();
-                }
-                out.push(Tok::Num(run.split('.').filter(|p| !p.is_empty()).filter_map(|p| p.parse().ok()).collect()));
-            } else {
-                let mut run = String::new();
-                while let Some(&d) = chars.peek() {
-                    if d.is_ascii_digit() { break; }
-                    run.extend(d.to_lowercase());
-                    chars.next();
-                }
-                out.push(Tok::Text(run));
-            }
-        }
-        out
-    }
-    let (ta, tb) = (toks(a), toks(b));
-    for (x, y) in ta.iter().zip(&tb) {
-        let o = match (x, y) {
-            (Tok::Text(x), Tok::Text(y)) => x.cmp(y),
-            (Tok::Num(x), Tok::Num(y)) => y.cmp(x),
-            (Tok::Num(_), Tok::Text(_)) => Ordering::Less,
-            (Tok::Text(_), Tok::Num(_)) => Ordering::Greater,
-        };
-        if o != Ordering::Equal { return o; }
-    }
-    ta.len().cmp(&tb.len()).then_with(|| rune::text::compare_names(a, b))
-}
-
-/// Desktop's `popularProviders` (`providers/catalog/order.ts`), which lead the list in this order.
-// `packages/app/src/providers/catalog/order.ts` (`opencode#66736`).
-const POPULAR: [&str; 10] = ["opencode-go", "opencode", "google-ai-plan", "openai", "anthropic", "claude-agent", "github-copilot", "google", "openrouter", "vercel"];
-
-/// Where a model's provider goes: a popular one by its place, the rest after them by name.
-pub(super) fn provider_rank(m: &Model) -> (usize, String) {
-    match POPULAR.iter().position(|p| *p == m.provider) {
-        Some(at) => (at, String::new()),
-        None => (POPULAR.len(), m.group.to_lowercase()),
-    }
-}
-
 fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(open) = s.pickers().open() {
         if open == Kind::Model && super::workspace::header_menu_key(s, ev, tx) { return true; }
@@ -688,7 +636,7 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         tx.scroll_into_view_in("picker-scroll", format!("option-{key}"));
                         s.pickers_mut().activate(key);
                     } else {
-                        let keys: Vec<String> = items.into_iter().map(|i| i.key).collect();
+                        let keys: Vec<String> = items.into_iter().filter(|i| s.picker_item_enabled(open, &i.key)).map(|i| i.key).collect();
                         let eff = menu::step(&mut s.pickers_mut().menu, menu::Event::Step { step, items: &keys });
                         s.apply_menu_effect(eff, tx);
                     }
@@ -701,7 +649,7 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 if let Some(key) = s.picker_active() { s.choose_picker_tx(&key, tx); }
             }
             None if matches!(ev.key, Key::Home | Key::End) && ev.mods == Default::default() && open != Kind::Model => {
-                let keys: Vec<String> = s.picker_items().into_iter().map(|i| i.key).collect();
+                let keys: Vec<String> = s.picker_items().into_iter().filter(|i| s.picker_item_enabled(open, &i.key)).map(|i| i.key).collect();
                 let eff = menu::step(&mut s.pickers_mut().menu, menu::Event::Jump { last: ev.key == Key::End, items: &keys });
                 s.apply_menu_effect(eff, tx);
             }

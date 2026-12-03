@@ -186,6 +186,7 @@ fn menu<S: PickerHost>(s: &S, p: &Pal, kind: Kind) -> El {
                 group.clone_from(&item.group);
                 card.child(text(if item.heading.is_empty() { group.clone() } else { item.heading.clone() }).font(MENU).color(p.muted).ml(12.0))
             } else { card };
+            let enabled = s.picker_item_enabled(kind, &item.key);
             let pick = item.key.clone();
             let plan_toggle = kind == Kind::Agent && super::plan::is_toggle(&item.key) && s.picker_mode_rows().is_some();
             let on = if kind == Kind::Agent { s.picker_mode_checked(&item.key) } else { item.key == selected };
@@ -193,6 +194,8 @@ fn menu<S: PickerHost>(s: &S, p: &Pal, kind: Kind) -> El {
                 row()
                     .key(format!("option-{}", item.key))
                     .role("option")
+                    .disabled(!enabled)
+                    .opacity(if enabled { 1.0 } else { 0.5 })
                     .label(item.label.clone())
                     .w_full()
                     .min_h(44.0)

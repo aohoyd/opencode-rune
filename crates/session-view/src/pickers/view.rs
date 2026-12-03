@@ -2,7 +2,7 @@
 //! over its window ([`layer`]). The model picker is a dialog of its own ([`super::dialog`]).
 
 use crate::focus::FocusExt;
-use opencode_kit::model::{ModelRef, capitalize, effort_label, is_default_effort};
+use opencode_kit::model::{ModelRef, effort_label, is_default_effort};
 use rune::{Align, Color, El, Side, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
@@ -333,6 +333,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
     let mut footer: Option<El> = None;
     let mut group = "";
     for item in &items {
+        let enabled = s.picker_item_enabled(kind, &item.key);
         let is_add = kind == Kind::Project && item.key == ADD_PROJECT_KEY;
         let plan_toggle = kind == Kind::Agent && super::plan::is_toggle(&item.key) && s.picker_mode_rows().is_some();
         if !is_add && !item.group.is_empty() && item.group != group {
@@ -342,7 +343,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         }
         let key = item.key.clone();
         let is_active = active.as_deref() == Some(key.as_str());
-        let mut o = Opt::new(format!("option-{key}"), item.label.clone()).active(is_active).checked(!is_add && item.key == selected);
+        let mut o = Opt::new(format!("option-{key}"), item.label.clone()).disabled(!enabled).active(is_active).checked(!is_add && item.key == selected);
         if kind == Kind::Agent {
             o = o.checked(s.picker_mode_checked(&key));
             if plan_toggle {
@@ -367,7 +368,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
             move |s: &mut S, tx: &mut Tx| s.hover_picker_option(hover_key.clone(), tx),
             move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&key, tx),
         )
-        .focusable(true)
+        .focusable(enabled)
         .tab_index(-1)
         .no_focus_ring();
         if is_add || plan_toggle {
