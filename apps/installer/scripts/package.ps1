@@ -179,7 +179,7 @@ if ($Payload) {
     $agentTarget = Join-Path $root 'apps/agent-engine/target'
     Invoke-Cargo (@('build', '--locked', '--manifest-path', (Join-Path $root 'apps/agent-engine/Cargo.toml'), '--target-dir', $agentTarget, '--target', $triple) + @(if ($Profile -eq 'release') { '--release' }))
     $agentProfile = if ($Profile -eq 'release') { 'release' } else { 'debug' }
-    Copy-Item (Join-Path $agentTarget "$triple/$agentProfile/opencode-agent-engine.exe") $stage
+    Copy-Item (Join-Path $agentTarget "$triple/$agentProfile/zerune-engine.exe") $stage
     $exe = Join-Path $stage 'zerune.exe'
     if ($thin) {
         Copy-Item (Join-Path $appBin 'opencode-desktop-thin.exe') $exe

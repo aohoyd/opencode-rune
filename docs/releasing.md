@@ -48,6 +48,17 @@ Clients stream the matching `.ocpatch`, verify its exact size and SHA-256 agains
 
 Linux uses manual downloads; its packages are built on Ubuntu 24.04. Set the AppImage's executable bit before launching it (`chmod +x`). The release registry authorizes the artifact and channels; adding a target requires no registry change.
 
+## Zerune local-agent release check
+
+On each supported OS and architecture, run the packaged sidecar’s `catalog` command before publishing. Use the binary from the candidate package. Confirm that it exits successfully and prints JSON entries with IDs `codex` and `claude-code`. The `installed` field reflects which harnesses are available on that machine.
+
+| Package | Command |
+|---|---|
+| macOS | From the app bundle, run `Contents/MacOS/zerune-engine catalog`. |
+| Windows | From the installed directory, run `.\zerune-engine.exe catalog` in PowerShell. |
+| Linux DEB or RPM | Run `/usr/bin/zerune-engine catalog`. |
+| Linux AppImage | Run the AppImage with `--appimage-extract`, then run `./squashfs-root/usr/bin/zerune-engine catalog`. |
+
 ## Comparison with the official desktop
 
 Source: [official release workflow](https://github.com/anomalyco/opencode/blob/38bd73789a43bf043599d6196af96583228035d7/.github/workflows/release.yml) and [desktop publisher](https://github.com/anomalyco/opencode/blob/38bd73789a43bf043599d6196af96583228035d7/.github/release/publish-desktop.sh).

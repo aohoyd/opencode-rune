@@ -16,6 +16,7 @@ use rune_knobs::Knobs;
 use session_view::palette::Pal;
 
 use crate::{App, Route};
+use crate::surfaces::plan_review;
 
 pub(crate) static SIDE: Slot<SideState> = Slot::new();
 
@@ -75,21 +76,6 @@ impl PanelsHost for App {
 
     fn sidebar_shown_w(&self) -> f32 {
         App::sidebar_shown_w(self)
-    }
-
-    fn sidebar_resizing(&self) -> bool {
-        let dragging = matches!(
-            rune::Tracked::untracked(&self.gestures.sidebar_drag),
-            crate::view::sidebar::Resize::Dragging(_)
-        );
-        if dragging {
-            let _ = &*self.gestures.sidebar_drag;
-        }
-        dragging
-    }
-
-    fn needs_drag_bucket_commits(&self, pane: SessionPane) -> bool {
-        crate::plugin_host::ui::panels::needs_drag_bucket_commits(self, pane)
     }
 
     fn dock_placement(&self) -> DockPlacement {
@@ -256,6 +242,7 @@ impl PanelsHost for App {
         if !matches!(POLL_SURFACES.get(), PollSurfaces::Off) && plugins.panel_answers.borrow().len() == pa_len {
             POLL_SURFACES.set(PollSurfaces::Ready(side_ver, sv));
         }
+        (slots.cell_id(&plan_review::REVIEWS), slots.version(&plan_review::REVIEWS)).hash(&mut h);
         (sv, opencode_i18n::I18N.locale(), self.narrow(), crate::plugin_host::services::servers_version(self),
             crate::updater::revision_untracked(self), crate::session_cost::sessions_structural_version(self),
             (Tracked::id(&self.workspace_panes.browser), Tracked::version(&self.workspace_panes.browser)),
@@ -265,16 +252,49 @@ impl PanelsHost for App {
         h.finish()
     }
 
-    fn panel_providers(&self) -> Vec<PanelRegistration> { crate::plugin_host::panels::providers(self) }
-    fn panel_list(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelTabDesc> { crate::plugin_host::panels::list(self, ctx) }
-    fn panel_render(&self, p: &Pal, ctx: &PanelViewCtx<'_>) -> El { crate::plugin_host::panels::render(self, p, ctx) }
-    fn panel_is_wide(&self, plugin: &str) -> bool { crate::plugin_host::panels::wide(self, plugin) }
-    fn panel_launchers(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelLauncherDesc> { crate::plugin_host::panels::launchers(self, ctx) }
-    fn open_panel_entry(&mut self, plugin: &str, id: &str, pane: SessionPane, tx: &mut Tx) { crate::plugin_host::panels::open_entry(self, plugin, id, pane, tx); }
-    fn ensure_panel_plugin(&mut self, plugin: &str) { crate::plugin_host::ensure_plugin_running(self, plugin); }
-    fn hover_panel_entry(&mut self, plugin: &str, id: &str, tx: &mut Tx) { crate::plugin_host::panels::hover_entry(self, plugin, id, tx); }
-    fn panel_focused(&mut self, plugin: &str, session: &str, tab: &str, restored: bool) { crate::plugin_host::panels::focused(self, plugin, session, tab, restored); }
-    fn panel_closed(&mut self, plugin: &str, session: &str, tab: &str, tx: &mut Tx) { crate::plugin_host::panels::closed(self, plugin, session, tab, tx); }
+    fn panel_providers(&self) -> Vec<PanelRegistration> {
+        let mut providers = crate::plugin_host::panels::providers(self);
+        providers.push(PanelRegistration::new(plan_review::PLUGIN, 11, SessionPane::Side, true));
+        providers
+    }
+
+    fn panel_list(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelTabDesc> {
+        if ctx.plugin == plan_review::PLUGIN { return plan_review::list(self, ctx.session_id) }
+        crate::plugin_host::panels::list(self, ctx)
+    }
+
+    fn panel_render(&self, p: &Pal, ctx: &PanelViewCtx<'_>) -> El {
+        if ctx.plugin == plan_review::PLUGIN { return plan_review::render(self, p, ctx.session_id) }
+        crate::plugin_host::panels::render(self, p, ctx)
+    }
+
+    fn panel_is_wide(&self, plugin: &str) -> bool {
+        crate::plugin_host::panels::wide(self, plugin)
+    }
+
+    fn panel_launchers(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelLauncherDesc> {
+        crate::plugin_host::panels::launchers(self, ctx)
+    }
+
+    fn open_panel_entry(&mut self, plugin: &str, id: &str, pane: SessionPane, tx: &mut Tx) {
+        crate::plugin_host::panels::open_entry(self, plugin, id, pane, tx);
+    }
+
+    fn ensure_panel_plugin(&mut self, plugin: &str) {
+        crate::plugin_host::ensure_plugin_running(self, plugin);
+    }
+
+    fn hover_panel_entry(&mut self, plugin: &str, id: &str, tx: &mut Tx) {
+        crate::plugin_host::panels::hover_entry(self, plugin, id, tx);
+    }
+
+    fn panel_focused(&mut self, plugin: &str, session: &str, tab: &str, restored: bool) {
+        crate::plugin_host::panels::focused(self, plugin, session, tab, restored);
+    }
+
+    fn panel_closed(&mut self, plugin: &str, session: &str, tab: &str, tx: &mut Tx) {
+        crate::plugin_host::panels::closed(self, plugin, session, tab, tx);
+    }
 
     fn panel_closed_info(&self, plugin: &str, session: &str, tab: &PanelTabDesc) -> ClosedTabInfo {
         crate::plugin_host::panels::closed_info(self, plugin, session, tab)
@@ -427,8 +447,8 @@ impl App {
         bottom_stored_open(self)
     }
 
-    pub fn show_pane_tab<R>(&mut self, tx: &mut Tx, show: impl FnOnce(&mut Self) -> R) -> R {
-        show_pane_tab(self, tx, show)
+    pub fn show_pane_tab(&mut self, tx: &mut Tx, show: impl FnOnce(&mut Self)) {
+        show_pane_tab(self, tx, show);
     }
 
     pub fn session_side(&self, session_id: &str) -> Option<&SessionSideState> {

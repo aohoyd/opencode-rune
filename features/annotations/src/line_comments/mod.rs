@@ -46,6 +46,9 @@ pub type SavedCommentsLoaded = Box<dyn FnOnce(Vec<(String, String)>) + Send>;
 /// Extends [`QuoteHost`] because line comments share the composer's pending comment cards
 /// ([`crate::quote::Quotes`]), composer focus, spellcheck setting, and `@` file path search.
 pub trait LineCommentsHost: QuoteHost + opencode_kernel::AppEnv {
+    /// Local agent submissions release their cards when the sidecar acknowledges receipt.
+    fn awaits_comment_receipt(&self, _session: &str) -> bool { false }
+
     /// Line-comments state (tracked read).
     fn line_comments(&self) -> &LineComments;
     /// Line-comments state (tracked write — callers only invoke when mutating).
@@ -486,7 +489,7 @@ fn add_line_comment(host: &mut dyn LineCommentsHost, spot: &Spot, selection: Ran
         id: Some(id.clone()),
     });
     let from = spot.field_key();
-    if send && host.send_comment(key, Some(&from), tx).is_some() {
+    if send && host.send_comment(key, Some(&from), tx).is_some() && !host.awaits_comment_receipt(&spot.session) {
         remove_line_comment(host, &spot.session, &id);
     }
 }
@@ -515,7 +518,7 @@ fn update_line_comment(host: &mut dyn LineCommentsHost, spot: &Spot, id: &str, s
         }
     }
     let from = spot.field_key();
-    if send && let Some(key) = key && host.send_comment(key, Some(&from), tx).is_some() {
+    if send && let Some(key) = key && host.send_comment(key, Some(&from), tx).is_some() && !host.awaits_comment_receipt(&spot.session) {
         remove_line_comment(host, &spot.session, id);
     }
 }

@@ -106,6 +106,8 @@ pub struct Ticket {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TicketKind {
+    /// Follow-up to this immutable plan proposal.
+    PlanReview,
     /// `Write::Interrupt` from Stop.
     Stop,
     /// A rewind, undo or redo (`RevertStage`, `RevertClear`).

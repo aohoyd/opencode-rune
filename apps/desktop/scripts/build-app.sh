@@ -465,8 +465,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/zerune"
 agent=$("$ROOT/apps/agent-engine/build.sh" release "$target_triple")
-install -m755 "$agent" "$APP/Contents/MacOS/opencode-agent-engine"
-codesign --force --sign - "$APP/Contents/MacOS/opencode-agent-engine"
+install -m755 "$agent" "$APP/Contents/MacOS/zerune-engine"
+codesign --force --sign - "$APP/Contents/MacOS/zerune-engine"
 # The exe ships without its symbol names. macOS reads every byte of a new executable file before
 # its first run (XProtect: 5.6-5.9 ms per MiB on an M4), and the names are 27.5 MiB of a 180 MiB
 # thin-LTO exe and 9 MiB of a fat-LTO one. They go into a dSYM first (same UUID as the exe, so

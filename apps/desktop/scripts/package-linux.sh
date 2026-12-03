@@ -41,7 +41,7 @@ scheme=${scheme,,}
 install -Dm755 "$bin" "$root/usr/bin/zerune"
 ln -s zerune "$root/usr/bin/opencode-rune"
 agent=$("$repo_root/apps/agent-engine/build.sh" release)
-install -Dm755 "$agent" "$root/usr/bin/opencode-agent-engine"
+install -Dm755 "$agent" "$root/usr/bin/zerune-engine"
 # Strip opencode-rune, removing ~45 MB of .symtab/.strtab while keeping .eh_frame for panic
 # unwinding. RPM disables __strip globally so bundled opencode-cli's EOF Bun payload stays intact.
 if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
@@ -207,7 +207,7 @@ cp -a "$root/usr" "%{buildroot}/"
 %files
 /usr/bin/zerune
 /usr/bin/opencode-rune
-/usr/bin/opencode-agent-engine
+/usr/bin/zerune-engine
 $icon_rpm_files
 /usr/$desktop
 /usr/$doc/LICENSE

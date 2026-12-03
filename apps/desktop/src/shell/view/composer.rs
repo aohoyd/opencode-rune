@@ -347,7 +347,7 @@ impl ComposerHost for App {
         crate::quote_cards::chips(self, p).into_iter().chain(crate::add_selection::chips(self, p)).collect()
     }
     fn composer_has_extra_payload(&self) -> bool {
-        self.kernel.slots.get(&crate::quote::QUOTE).any()
+        !self.composer_ext.attach.context.is_empty() || self.kernel.slots.get(&crate::quote::QUOTE).any()
     }
     /// Desktop's (`composer/model.ts:113-120`): a shell example, a follow-up while the session
     /// works or has prompts queued, else the question.

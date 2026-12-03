@@ -177,6 +177,7 @@ impl App {
 
     pub(crate) fn react_live(&mut self, e: &StreamEvent, tx: &mut Tx) -> bool {
         let ty = e.ty.as_str();
+        crate::session::proposed_plan::observe(self, ty, &e.data, tx);
         // Promote a pending start as soon as the server emits any event for its session ID
         // (or roll it back quietly if the server deleted it).
         if ty.starts_with("session.")
@@ -403,7 +404,7 @@ impl App {
         // A desktop attached to the session's browser, or the last one let it go (`data.ts`).
         if ty == "session.permissions"
             && let Some(session) = self.sessions.iter_mut().find(|s| s.id == sid) {
-            session.permissions = data["permissions"].clone();
+            session.has_legacy_rules = opencode_kit::access::has_legacy_rules(&data["permissions"]);
             session.browser = opencode_kit::model::BrowserGrant::of(&data["permissions"]);
         }
         if crate::recent_page::reloads_on(ty, data) {

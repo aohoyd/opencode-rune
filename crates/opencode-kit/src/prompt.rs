@@ -9,6 +9,9 @@ use crate::model::{self, Delivery};
 /// so a local copy shown before the server's arrives is replaced rather than doubled.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prompt {
+    /// A Rune client owns native review of this plan-mode turn.
+    #[serde(default)]
+    pub rune_plan_review: bool,
     pub id: Option<String>,
     pub text: String,
     pub files: Vec<FileInput>,
@@ -169,6 +172,7 @@ impl Prompt {
         }
         let display = self.display_text.as_ref().filter(|d| **d != self.text);
         let mut metadata = serde_json::Map::new();
+        if self.rune_plan_review { metadata.insert("runePlanReview".into(), true.into()); }
         if display.is_some() || !self.attachments.is_empty() || !self.comments.is_empty() {
             // Desktop reads `displayText` only beside a `comments` list.
             let attachments: Vec<Value> = self.attachments.iter().map(PathAttachment::json).collect();

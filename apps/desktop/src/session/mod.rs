@@ -7,3 +7,4 @@ pub mod menu;
 pub mod meta;
 pub mod pages;
 pub mod timeline;
+pub(crate) mod proposed_plan;

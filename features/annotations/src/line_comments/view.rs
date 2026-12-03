@@ -28,7 +28,7 @@ use super::{CommentMenuPick, LineComment, LineCommentsHost, Range, Spot, Surface
 use crate::quote::comment::{self as field, FieldEvent, FieldKey};
 
 /// `line-comment-v2-textarea` and `-text`: 13 at 440 on `--line-height-compact`.
-const V2_TEXT: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
+pub const V2_TEXT: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
 /// The v2 field's height: four 16 pt lines (`rows={4}`, `packages/ui/src/data-display/line-comment/line-comment.tsx:311`).
 const V2_FIELD_H: f32 = 4.0 * 16.0;
 /// `line-comment-text` (v1): `--font-size-base` on `--line-height-x-large`.
@@ -295,8 +295,13 @@ fn editor_v2<H: LineCommentsHost + 'static>(s: &H, p: &Pal, spot: &Spot, draft: 
             on_cancel(s, &cancel, tx);
         }))
         .child(submit_btn);
+    editor_frame::<H>(p, editing.map_or_else(|| "line-comment-draft".to_owned(), |id| format!("line-comment-edit-{id}")), col().key("line-comment-field-col").w_full().gap(8.0).child(input).children(mention_list::<H>(p, spot, draft)), actions)
+}
+
+/// Default inline review editor, shared with plan annotations.
+pub fn editor_frame<H: 'static>(p: &Pal, key: String, field: El, actions: El) -> El {
     col()
-        .key(editing.map_or_else(|| "line-comment-draft".to_owned(), |id| format!("line-comment-edit-{id}")))
+        .key(key)
         .w_full()
         .max_w(400.0)
         .padding(12.0)
@@ -306,16 +311,20 @@ fn editor_v2<H: LineCommentsHost + 'static>(s: &H, p: &Pal, spot: &Spot, draft: 
         .elevate(p.raised)
         .preserve_focus_on_press(true)
         .on_press(|_: &mut H| {})
-        .child(col().key("line-comment-field-col").w_full().gap(8.0).child(input).children(mention_list::<H>(p, spot, draft)))
+        .child(field)
         .child(row().key("footer").w_full().gap(4.0).center_y().child(el().grow(1.0)).child(actions))
 }
 
 fn card_v2_shell(host: &dyn LineCommentsHost, p: &Pal, spot: &Spot, c: &LineComment) -> El {
-    let tools = col().key("tools").h(25.33).child(menu_button(host, p, spot, c, false));
+    comment_bubble(p, format!("line-comment-{}", c.id), &c.comment, menu_button(host, p, spot, c, false))
+}
+
+pub fn comment_bubble(p: &Pal, key: String, comment: &str, menu: El) -> El {
+    let tools = col().key("tools").h(25.33).child(menu);
     row()
-        .key(format!("line-comment-{}", c.id))
+        .key(key)
         .role("button")
-        .label(c.comment.clone())
+        .label(comment.to_owned())
         .w_full()
         .max_w(400.0)
         .padding(12.0)
@@ -334,7 +343,7 @@ fn card_v2_shell(host: &dyn LineCommentsHost, p: &Pal, spot: &Spot, c: &LineComm
                 .shrink()
                 .min_w(0.0)
                 .gap(8.0)
-                .child(text(c.comment.clone()).key("text").font(V2_TEXT).color(p.text).w_full().wrap_anywhere()),
+                .child(text(comment.to_owned()).key("text").font(V2_TEXT).color(p.text).w_full().wrap_anywhere()),
         )
         .child(tools)
 }
@@ -361,7 +370,7 @@ fn menu_button(host: &dyn LineCommentsHost, p: &Pal, spot: &Spot, c: &LineCommen
         // `ReviewCommentMenu` switched from `dot-grid` to `outline-dots` (`packages/session-ui/src/components/session-review.tsx:145`, `opencode#67967`).
         el().key(anchor.clone()).size(24.0, 24.0).radius(6.0).center().child(icon(&rune_theme_opencode::icons::OUTLINE_DOTS, 16.0).color(Color::WHITE))
     } else {
-        el().key(anchor.clone()).size(20.0, 20.0).padding(2.0).radius(4.0).center().child(icon(&OVERFLOW, 16.0).color(p.icon_muted))
+        overflow_button(p, &anchor)
     };
     let trigger = b
         .role("button")
@@ -371,15 +380,23 @@ fn menu_button(host: &dyn LineCommentsHost, p: &Pal, spot: &Spot, c: &LineCommen
         .press(p.pressed)
         .hover_motion(INSTANT, INSTANT);
     // `menu-v2` at its 160 floor, its end under the trigger's.
-    let menu = Menu::new(label)
-        .min_width(160.0)
-        .align(rune::Align::End)
-        .item(Item::new("edit", opencode_i18n::t!("common.edit")))
-        .item(Item::new("delete", opencode_i18n::t!("common.delete")));
+    let menu = comment_menu();
     let on_pick: CommentMenuPick = Rc::new(move |host, picked, tx| {
         on_menu_pick(host, &spot, &id, range, &saved, picked, tx);
     });
     host.wrap_comment_menu_button(trigger, anchor, menu, on_pick)
+}
+
+pub fn overflow_button(p: &Pal, anchor: &str) -> El {
+    el().key(anchor.to_owned()).size(20.0, 20.0).padding(2.0).radius(4.0).center().child(icon(&OVERFLOW, 16.0).color(p.icon_muted))
+}
+
+pub fn comment_menu() -> Menu {
+    Menu::new(opencode_i18n::t!("common.moreOptions"))
+        .min_width(160.0)
+        .align(rune::Align::End)
+        .item(Item::new("edit", opencode_i18n::t!("common.edit")))
+        .item(Item::new("delete", opencode_i18n::t!("common.delete")))
 }
 
 /// `--surface-raised-stronger-non-alpha` and `--border-weak-base`, the inline boxes' face and

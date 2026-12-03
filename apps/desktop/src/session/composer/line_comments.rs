@@ -16,6 +16,11 @@ use crate::quote::comment::{Config, FieldEvent};
 pub(crate) static LINE_COMMENTS: Slot<LineComments> = Slot::new();
 
 impl LineCommentsHost for App {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn awaits_comment_receipt(&self, session: &str) -> bool {
+        crate::session::agents::owns(self, session)
+    }
+
     fn line_comments(&self) -> &LineComments {
         self.kernel.slots.get(&LINE_COMMENTS)
     }
