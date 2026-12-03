@@ -104,7 +104,7 @@ enum Effect {
     /// Ask the server quietly whether `session` exists (`Request::Lookup`).
     Lookup,
     /// The server has it: read what opening it would.
-    Promote,
+    Promote { draft: Option<String> },
     /// Back to the draft tab it replaced, in `directory`, with the words (`held`, when the
     /// outbox still holds them). A worktree this start made becomes the draft's folder.
     Rollback { directory: String, draft: Option<String>, held: Option<Held>, worktree: bool, why: Why },
@@ -206,7 +206,7 @@ impl Starts {
                 }
                 self.create(session, draft, held, directory, created, now)
             }
-            (Some(Start::Creating { .. }), Event::Created) => vec![Effect::Promote],
+            (Some(Start::Creating { draft, .. }), Event::Created) => vec![Effect::Promote { draft }],
             (Some(Start::Creating { directory, draft, created, held, .. }), Event::Failed) => {
                 vec![Effect::Rollback { directory, draft, held, worktree: created, why: Why::Quiet }]
             }
@@ -581,7 +581,7 @@ impl App {
                         r.send(Request::Lookup(id.to_owned())).ok();
                     }
                 }
-                Effect::Promote => {}
+                Effect::Promote { .. } => {}
                 Effect::Rollback { directory, draft, held, worktree, why } => self.roll_back_start(id, directory, draft, held, worktree, why, tx),
             }
         }
@@ -623,9 +623,8 @@ impl App {
     /// Promotes a `Start::Creating` entry once the server proves session `id` exists (from the
     /// create ack, a streamed event, a session/page/inbox/active snapshot, or outbox admission).
     pub(crate) fn promote_start(&mut self, id: &str, info: Option<SessionInfo>, tx: &mut Tx) -> bool {
-        if !matches!(self.queue.starts.step(id, Event::Created).first(), Some(Effect::Promote)) {
-            return false;
-        }
+        let Some(Effect::Promote { draft }) = self.queue.starts.step(id, Event::Created).into_iter().next() else { return false };
+        if let Some(draft) = draft { crate::pickers::access::forget_draft(self, &draft); }
         let had_info = info.is_some();
         if let Some(mut info) = info {
             if let Some(old) = self.sessions.iter_mut().find(|s| s.id == id) {

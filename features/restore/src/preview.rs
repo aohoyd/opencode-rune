@@ -129,6 +129,7 @@ pub(crate) fn stash_boot_preview(host: &mut dyn RestoreHost, server: &ServerKey,
 
 /// The boot packet's preview of `id`, decoded into its transcript so Frame 0 draws immediately.
 pub(crate) fn take_boot_preview(host: &mut dyn RestoreHost, server: &ServerKey, id: &str) -> bool {
+    if !host.uses_transcript_cache(server, id) { return false; }
     let key = (server.clone(), id.to_owned());
     let stashed = if host.restore().boot_previews.contains_key(&key) {
         host.restore_mut().boot_previews.remove(&key)
@@ -279,6 +280,8 @@ fn is_busy(host: &dyn RestoreHost, id: &str, messages: &[Message]) -> bool {
 /// place's turn now. Not while busy/streaming, and not while the transcript is still the boot
 /// record's.
 pub fn preview_place(host: &mut dyn RestoreHost) {
+    let RestoreRoute::Session { server, id } = host.route() else { return };
+    if !host.uses_transcript_cache(&server, &id) { return; }
     let (msg_stamp, turn) = {
         let Some(id) = host.active_session_id() else { return };
         let Some(t) = host.transcript(id) else { return };
@@ -389,7 +392,7 @@ fn active_superseding_deferred<'a>(
 pub fn poll_preview(host: &mut dyn RestoreHost, now: bool) {
     crate::copies::flush_encoded(host, now);
     let current_route = match host.route() {
-        RestoreRoute::Session { server, id } => Some((server, id)),
+        RestoreRoute::Session { server, id } => host.uses_transcript_cache(&server, &id).then_some((server, id)),
         _ => None,
     };
     if let Some((prev_server, prev_id)) = crate::copies::track_shown(host, current_route.as_ref()) {

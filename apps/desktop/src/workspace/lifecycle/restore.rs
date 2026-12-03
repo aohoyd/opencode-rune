@@ -194,6 +194,10 @@ impl RestoreHost for App {
     }
 
     fn swap_composer_mode_draft(&mut self, from: Option<&str>, to: Option<&str>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(draft) = to.filter(|id| matches!(&*self.route, Route::Draft(active) if active == id)) {
+            crate::session::agents::restore_draft_pick(self, draft);
+        }
         self.kernel.slots.get_mut(&crate::add_menu::ADD_MENU).swap_draft(from, to);
     }
 
@@ -549,6 +553,13 @@ impl RestoreHost for App {
 
     fn storage_load_docs(&mut self, keys: &[&str], done: Box<dyn FnOnce() + Send>) {
         crate::storage::load_docs(keys, done);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn uses_transcript_cache(&self, server: &ServerKey, session: &str) -> bool {
+        // Journal deltas rebuild assistant text from the beginning. Applying them
+        // over either a boot preview or an asynchronous copy repeats the text.
+        !(server.is_sidecar() && crate::session::agents::managed(session))
     }
 
     fn storage_boot_preview(&self, server: &str, session: &str) -> Option<(i64, Vec<u8>)> {

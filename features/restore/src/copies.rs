@@ -120,7 +120,7 @@ pub fn encode(messages: &[Message]) -> Vec<u8> {
 
 /// The tab of `id` on `server` opens without its transcript in memory: its copy is asked for.
 pub fn ask_copy(host: &mut dyn RestoreHost, server: &ServerKey, id: &str) {
-    if !host.persists() || host.has_transcript(id) || host.restore().copies.asked.contains(id) {
+    if !host.persists() || !host.uses_transcript_cache(server, id) || host.has_transcript(id) || host.restore().copies.asked.contains(id) {
         return;
     }
     let (arrived, has_arrived) = {

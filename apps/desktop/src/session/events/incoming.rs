@@ -492,6 +492,7 @@ fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             let id = info.id.clone();
             // A command sent from a draft started it: the draft's tab becomes its tab.
             if let Some(draft) = s.promote_draft(&id, &info.directory) {
+                crate::pickers::access::forget_draft(s, &draft);
                 s.composer_ext.pickers.promote_draft(&draft, &id);
                 crate::pickers::saved::save(s, &draft);
                 crate::pickers::saved::save(s, &id);

@@ -67,7 +67,12 @@ pub(crate) fn restore(s: &mut App) -> bool {
     // A saved row says nothing about who holds the session's browser now.
     sessions.iter_mut().for_each(|x| x.browser = BrowserGrant::Unread);
     rune::marks::mark("state.list");
-    let ids = sessions.iter().map(|x| x.id.to_string()).collect();
+    // The OpenCode list can retire only its own cached rows. Local journals
+    // deliver their own archive and deletion records, in either startup order.
+    let rows = sessions.iter();
+    #[cfg(not(target_arch = "wasm32"))]
+    let rows = rows.filter(|row| !crate::session::agents::managed(&row.id));
+    let ids = rows.map(|row| row.id.to_string()).collect();
     *s.projects = projects;
     s.sessions_listed(sessions);
     let used = match &*s.source {

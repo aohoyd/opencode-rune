@@ -665,6 +665,10 @@ impl App {
         if self.stops.pending(id) {
             return false;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::owns(self, id) {
+            return self.running.contains(id);
+        }
         if self.running.contains(id) || self.inbox_busy(id) || self.queue.starts.has(id) {
             return true;
         }
