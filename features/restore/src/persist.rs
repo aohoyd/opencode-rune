@@ -301,6 +301,9 @@ pub fn draft_document_of(host: &dyn RestoreHost, key: &str) -> Option<String> {
 
 /// The tab key draft `key` is kept under: a draft tab's, or its session's on its server.
 pub fn draft_tab_key(host: &dyn RestoreHost, key: &str) -> TabKey {
+    if let Some(tab_key) = TabKey::parse(key) {
+        return tab_key;
+    }
     if let Some(tab_key) = host.tab_key_by_id(key) {
         return tab_key;
     }

@@ -2,6 +2,7 @@
 //! rendered natively inside `ui.diffView` using `opencode_code_view::DiffViewer` and reaped on
 //! plugin reload or stop.
 
+mod annotations;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -630,6 +631,9 @@ pub fn view(app: &App, a: &mut NodeArgs, id: u64, plugin: Option<&str>) -> Resul
             }
         },
     );
-    let viewer = viewer.build(app, &pal);
+    let viewer = match annotations::from_props(a, id)? {
+        Some(notes) => viewer.notes(notes),
+        None => viewer,
+    }.build(app, &pal);
     Ok(col().w_full().grow(1.0).min_h(0.0).child(viewer))
 }

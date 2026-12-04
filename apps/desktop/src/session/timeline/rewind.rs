@@ -199,7 +199,8 @@ impl App {
                 quotes: stash.quotes,
             };
         }
-        if self.composer_holds(session) {
+        let key = opencode_kit::servers::TabKey::session(crate::servers::runtime::active(self).clone(), session).composer_key();
+        if self.composer_holds(&key) {
             return SavedDraft {
                 entry: Entry::of(&self.composer),
                 caret: self.composer.range().1.min(self.composer.text.len()),
@@ -210,15 +211,16 @@ impl App {
             };
         }
         let r = self.kernel.slots.get(&crate::restore::RESTORE);
-        let text = r.drafts.get(session).cloned().unwrap_or_default();
-        let parked = r.parked.get(session).cloned().unwrap_or_default();
+        let text = r.drafts.get(&key).cloned().unwrap_or_default();
+        let parked = r.parked.get(&key).cloned().unwrap_or_default();
         let caret = parked.caret.filter(|&c| text.is_char_boundary(c)).unwrap_or(text.len());
         SavedDraft { entry: Entry { text, pills: parked.pills }, caret, files: parked.files, paths: parked.paths, context: parked.context, quotes: parked.quotes }
     }
 
     /// Replaces `session`'s composer draft, attachments and quotes (now if open, or for when it opens).
     pub fn apply_draft(&mut self, session: &str, draft: SavedDraft) {
-        if self.composer_holds(session) {
+        let key = opencode_kit::servers::TabKey::session(crate::servers::runtime::active(self).clone(), session).composer_key();
+        if self.composer_holds(&key) {
             return self.write_composer_draft(draft);
         }
         let parked = crate::restore::Parked::from_parts(
@@ -229,7 +231,7 @@ impl App {
             draft.context,
             draft.quotes,
         );
-        self.park_draft(session.to_owned(), draft.entry.text, parked);
+        self.park_draft(key, draft.entry.text, parked);
     }
 
     fn write_composer_draft(&mut self, draft: SavedDraft) {

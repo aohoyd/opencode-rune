@@ -409,3 +409,10 @@ pub fn from_beta() -> Option<Vec<Tab>> {
     let list = beta.tabs.iter().flatten().filter(|t| matches!(t, doc::Tab::Session(s) if s.server.is_sidecar())).map(|t| Tab::from_doc(t, beta.info(&t.key()))).collect();
     Some(list)
 }
+
+impl crate::App {
+    /// Open window tabs in strip order as canonical pure-data descriptors.
+    pub(crate) fn tab_summaries(&self) -> Vec<opencode_runtime::TabSummary> {
+        self.tabs.iter().map(Tab::summary).collect()
+    }
+}

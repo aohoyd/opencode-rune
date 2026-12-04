@@ -363,7 +363,7 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
                 _ => {}
             }
         }
-        Request::NewDraft { directory, prompt } => {
+        Request::NewDraft { directory, prompt, review } => {
             tx.instant();
             if !directory.is_empty() {
                 *app.default_dir = directory;
@@ -371,6 +371,9 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
             app.close_settings();
             app.open_draft_tab();
             app.composer.replace_text(prompt);
+            if let Some(review) = review && let crate::Route::Draft(sid) = (*app.route).clone() {
+                services::comments::reviews::select(app, &sid, *review);
+            }
             tx.settle();
         }
         Request::OpenDraft { server, directory, prompt } => {
@@ -616,6 +619,7 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
         Request::ComposerSendAttachment { id } => {
             services::composer_state::apply_send_attachment(app, plugin, id, tx);
         }
+        Request::ReviewChange(change) => services::comments::reviews::apply(app, *change, tx),
         Request::CommentAdd { sid, id, spec } => {
             services::comments::apply_add(app, sid, id, spec, tx);
         }

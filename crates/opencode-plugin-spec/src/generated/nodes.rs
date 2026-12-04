@@ -334,6 +334,8 @@ pub static UI_DIALOG_HEADER_PROPS: PropsSpec = PropsSpec::new("UiDialogHeaderPro
 pub static UI_DIFF_VIEW_PROPS: PropsSpec = PropsSpec::new("UiDiffViewProps", Some(&UI_LAYOUT_PROPS), &[
     PropSpec::new("diff", PropType::Handle("DiffDocument"), true),
     PropSpec::new("mode", PropType::Enum("DiffMode"), true),
+    PropSpec::new("annotations", PropType::List("DiffAnnotation"), false),
+    PropSpec::new("onAnnotation", PropType::Handler, false),
     PropSpec::new("expand", PropType::Bool, false),
     PropSpec::new("file", PropType::String, false),
     PropSpec::new("revealLine", PropType::Integer, false),

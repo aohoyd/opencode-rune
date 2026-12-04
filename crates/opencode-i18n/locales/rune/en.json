@@ -535,6 +535,8 @@
   "rune.office.engine.unavailable": "Office viewer unavailable",
   "rune.office.engine.retry": "Retry",
   "rune.office.engine.opening": "Opening document…",
+  "rune.review.sendFailed": "Could not send review comment",
+  "rune.review.sendRetry": "Open the owning session and retry when the composer is ready.",
   "rune.permission.queue": "{{current}} of {{total}}",
   "rune.plugins.inspect": "Inspect",
   "rune.plugins.reload": "Reload",

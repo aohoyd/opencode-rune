@@ -9,6 +9,7 @@ impl App {
     }
 
     pub(crate) fn promote_draft_tab(&mut self, draft: &str, id: &str, directory: &str) -> bool {
+        crate::plugin_host::services::comments::reviews::promote(self, draft, id);
         let Some(idx) = self.tabs.iter().position(|t| t.is_draft() && t.id == draft) else { return false };
         if self.tab_layout() == crate::layout_state::TabLayout::Inbox {
             // Inbox keeps no session tabs; drop the draft slot once its session starts (`opencode#66496`).
@@ -24,6 +25,7 @@ impl App {
     /// A start failed: session `id`'s tab turns back into draft `draft` in its place (the
     /// promotion's rollback), or comes back at the end while its page is still showing.
     pub(crate) fn demote_session(&mut self, id: &str, draft: &str, directory: &str) {
+        crate::plugin_host::services::comments::reviews::promote(self, id, draft);
         let back = Tab::draft(draft, directory);
         match self.tabs.iter_mut().find(|t| t.id == id) {
             Some(tab) => *tab = back,

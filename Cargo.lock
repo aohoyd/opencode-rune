@@ -3236,6 +3236,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session-view",
+ "sha1",
  "sha2",
  "terminal",
  "ureq",
@@ -3279,6 +3280,7 @@ dependencies = [
  "rune-kit",
  "rune-knobs",
  "rune-theme-opencode",
+ "serde",
  "serde_json",
  "session-view",
 ]

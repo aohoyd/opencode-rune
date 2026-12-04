@@ -19,6 +19,17 @@ impl Log {
         self.sent.iter().map(|s| s.session.as_str())
     }
 
+    /// Whether an existing outbox send still owns this review note.
+    pub fn pending_comment(&self, session: &str, id: &str) -> bool {
+        self.sent.iter().any(|sent| {
+            sent.session == session
+                && matches!(sent.state(), State::Waiting | State::Sending | State::Unconfirmed)
+                && sent.prompt.as_ref().is_some_and(|p| p.comments.iter().any(|c| {
+                    c.note().and_then(|n| n.review_comment_id.as_deref()) == Some(id)
+                }))
+        })
+    }
+
     /// Another window's outbox of the same server, joining this one (`windows::peer`): prompts
     /// this copy doesn't hold yet come in, keeping `Open` whenever either side already loaded
     /// this server's rows and merging any in-flight reads so nothing stays stuck in `Reading`.

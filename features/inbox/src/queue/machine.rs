@@ -227,6 +227,8 @@ pub enum Effect {
     /// The composer gets its earlier draft back; with `keep`, what was typed into the edit of
     /// that prompt joins it (`edited` when the session was parked).
     Restore(Box<RestoreEdit>),
+    /// Restore the original attachments only after withdrawal was confirmed.
+    RestoreComments(String),
     /// Words join what the composer holds: an undone prompt's, or a failed edit's.
     Merge { text: String, files: Vec<Attachment>, paths: Vec<PathAttachment> },
     Run { attempt: Attempt, operation: Operation },
@@ -397,6 +399,7 @@ impl Queue {
                 if let Some(d) = self.doubt.take_if(|d| !ids.contains(&d.id))
                     && !delivered
                 {
+                    effects.push(Effect::RestoreComments(d.id));
                     effects.push(Effect::Merge { text: d.text, files: d.files, paths: Vec::new() });
                 }
                 effects
@@ -691,7 +694,8 @@ impl Queue {
         let moved = active.operation.moved().to_vec();
         self.moved.extend(moved.iter().cloned());
         let mut effects = self.advance(&moved, base_rows, now);
-        if let Operation::Undo { text, files, .. } = active.operation {
+        if let Operation::Undo { id, text, files } = active.operation {
+            effects.push(Effect::RestoreComments(id));
             effects.push(Effect::Merge { text, files, paths: Vec::new() });
         }
         effects

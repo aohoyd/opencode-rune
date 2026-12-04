@@ -27,10 +27,11 @@ impl RestoreRoute {
         RestoreRoute::Session { server, id: id.into() }
     }
 
-    /// The draft key for this route: a session's id, or a draft tab's.
+    /// The draft key for this route: a server-scoped session key, or a draft tab's ID.
     pub fn draft_key(&self) -> Option<String> {
         match self {
-            RestoreRoute::Session { id, .. } | RestoreRoute::Draft(id) => Some(id.clone()),
+            RestoreRoute::Session { server, id } => Some(TabKey::session(server.clone(), id).composer_key()),
+            RestoreRoute::Draft(id) => Some(id.clone()),
             RestoreRoute::Home => None,
         }
     }
@@ -52,7 +53,7 @@ impl RestoreRoute {
     }
 }
 
-/// The draft key for a route: a session's id, or a draft tab's.
+/// The draft key for a route: a server-scoped session key, or a draft tab's ID.
 pub fn draft_key(route: &RestoreRoute) -> Option<String> {
     route.draft_key()
 }

@@ -22,12 +22,9 @@ use crate::{App, Route};
 pub(crate) static RESTORE: Slot<Restore> = Slot::new();
 static KEPT_PLACES: Slot<places::Kept> = Slot::new();
 
-/// The draft key for a desktop [`Route`]: a session's id, or a draft tab's.
+/// The key of the composer draft belonging to this route.
 pub fn draft_key(route: &Route) -> Option<String> {
-    match route {
-        Route::Session { id, .. } | Route::Draft(id) => Some(id.clone()),
-        Route::Home | Route::Automations | Route::PullRequests { .. } => None,
-    }
+    to_restore_route(route).draft_key()
 }
 
 fn to_restore_route(route: &Route) -> RestoreRoute {
@@ -152,6 +149,12 @@ impl RestoreHost for App {
     fn hydrate_closed_tabs(&mut self, closed_doc: &[ClosedTab], closed_drafts: &Value, now_ms: i64) -> Vec<String> {
         let mut closed = crate::tabs::Closed::from_doc(closed_doc);
         let expired = closed.take_drafts_json(closed_drafts, now_ms);
+        let scope = crate::servers::runtime::active(self).scope();
+        for draft in &expired {
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::session::agents::forget_draft_pick(self, draft);
+            crate::plugin_host::services::comments::reviews::forget_draft(scope.as_str(), draft);
+        }
         for e in self.gestures.closed.entries().cloned().collect::<Vec<_>>() {
             if e.tab.is_draft() {
                 closed.push_draft(e, now_ms);

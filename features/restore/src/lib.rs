@@ -269,10 +269,7 @@ pub fn tell_storage_notice(host: &mut dyn RestoreHost) -> bool {
 /// A draft the window already holds keeps its own.
 fn take_drafts(host: &mut dyn RestoreHost, drafts: &[(TabKey, Value)]) {
     for (key, d) in drafts {
-        let k = match key {
-            TabKey::Draft(id) => id.clone(),
-            TabKey::Session { session_id, .. } => session_id.clone(),
-        };
+        let k = key.composer_key();
         let skip = {
             let r = host.restore_mut();
             r.written.drafts.insert(key.encode(), d.to_string());

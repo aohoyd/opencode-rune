@@ -156,7 +156,10 @@ impl svc_bindings::dialog::Service for DialogHost {
                 cancel_label: s
                     .cancel_label
                     .unwrap_or_else(|| opencode_i18n::t!("common.cancel").to_owned()),
-                secret: s.secret == Some(true),
+                field: {
+                    use crate::plugin_host::ui::prompt_dialog::PromptField;
+                    if s.secret == Some(true) { PromptField::Secret } else if s.multiline == Some(true) { PromptField::Multiline } else { PromptField::Line }
+                },
                 done: done.into_raw(),
             }),
         );

@@ -15,7 +15,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
-
 use opencode_storage::{AppStorage, BootPacket, FlushReason, ImportGroup, Lookup, Opening, PluginRecord, Storage, StorageConfig, WindowFrame};
 use rune::Waker;
 use serde_json::Value;
@@ -385,9 +384,7 @@ pub fn claimed() {
 }
 
 /// True when an existing draft journal from the previous run attached and replayed cleanly.
-pub fn drafts_replayed() -> bool {
-    told().boot.drafts_replayed()
-}
+pub fn drafts_replayed() -> bool { told().boot.drafts_replayed() }
 
 pub(crate) fn wake_all() {
     for w in WAKERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
@@ -450,9 +447,7 @@ pub fn on_ready(waker: Waker) {
 
 /// Whether this run keeps its state in the database (not a run in memory).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn on_disk() -> bool {
-    !matches!(&*lock(), Some(Phase::Memory(_)) | None)
-}
+pub fn on_disk() -> bool { !matches!(&*lock(), Some(Phase::Memory(_)) | None) }
 
 /// Whether every stored value is in memory (stage B joined, or a run in memory).
 pub fn is_ready() -> bool {
@@ -629,6 +624,10 @@ pub fn set_frame(id: &str, frame: WindowFrame) {
 /// (`StateStore::load`, through [`with_storage`]).
 pub fn items(name: &str) -> Option<Vec<(String, Arc<str>)>> {
     with(|s| s.state().items(name), |_, _| None)
+}
+
+pub fn revision(name: &str) -> u64 {
+    with(|s| s.state().revision(name), |_, _| 0)
 }
 
 /// Whether this run keeps its state in memory by design (headless, fixtures): everything is there.

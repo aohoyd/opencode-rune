@@ -43,6 +43,13 @@ pub struct SelectOption {
     pub group: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PromptField {
+    Line,
+    Secret,
+    Multiline,
+}
+
 /// Request queued by `Dialog:{Confirm,Alert,Prompt,Select}Async`.
 pub enum PromptDialogRequest {
     Confirm {
@@ -69,7 +76,7 @@ pub enum PromptDialogRequest {
         placeholder: String,
         confirm_label: String,
         cancel_label: String,
-        secret: bool,
+        field: PromptField,
         done: Completer,
     },
     Select {
@@ -114,10 +121,10 @@ impl PromptDialogRequest {
             Self::Alert { plugin, title, body, ok_label, done } => {
                 ActivePromptDialog::Alert { plugin, title, body, ok_label, done }
             }
-            Self::Prompt { plugin, title, body, initial, placeholder, confirm_label, cancel_label, secret, done } => {
+            Self::Prompt { plugin, title, body, initial, placeholder, confirm_label, cancel_label, field, done } => {
                 let mut input = TextEdit::new(&initial);
                 input.focused = true;
-                ActivePromptDialog::Prompt { plugin, title, body, placeholder, confirm_label, cancel_label, secret, input: Box::new(input), done }
+                ActivePromptDialog::Prompt { plugin, title, body, placeholder, confirm_label, cancel_label, field, input: Box::new(input), done }
             }
             Self::Select { plugin, title, body, options, initial_value, placeholder, done } => {
                 let selected = initial_value
@@ -160,7 +167,7 @@ pub enum ActivePromptDialog {
         placeholder: String,
         confirm_label: String,
         cancel_label: String,
-        secret: bool,
+        field: PromptField,
         input: Box<TextEdit>,
         done: Completer,
     },
@@ -468,6 +475,14 @@ fn step_tx(app: &mut App, event: PromptDialogEvent, tx: &mut Tx) {
     run_effects(app, effects, Some(tx));
 }
 
+fn prompt_editor(app: &mut App) -> Option<&mut TextEdit> {
+    let slot = app.kernel.slots.get_mut(&PROMPT_DIALOG);
+    match &mut slot.state {
+        PromptDialogState::Open { active: ActivePromptDialog::Prompt { input, .. }, .. } => Some(input.as_mut()),
+        _ => None,
+    }
+}
+
 /// Key handler registered with `OverlayDispatcher`.
 pub fn key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let PromptDialogState::Open { active, .. } = &app.kernel.slots.get(&PROMPT_DIALOG).state else {
@@ -490,8 +505,8 @@ pub fn key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             false
         }
-        ActivePromptDialog::Prompt { input, .. } => {
-            if unmodified && ev.key == Key::Enter && !on_cancel && !input.is_composing() {
+        ActivePromptDialog::Prompt { input, field, .. } => {
+            if *field != PromptField::Multiline && unmodified && ev.key == Key::Enter && !on_cancel && !input.is_composing() {
                 step_tx(app, PromptDialogEvent::Accept, tx);
                 return true;
             }
@@ -553,21 +568,37 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
             let footer = row().key("plugin-prompt-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(ok);
             shell_card(p, title, body.as_deref(), vec![footer])
         }
-        ActivePromptDialog::Prompt { title, body, placeholder, confirm_label, cancel_label, secret, input, .. } => {
-            let mut input_builder = TextInput::new(input)
-                .large()
-                .width(None)
-                .placeholder(placeholder.clone())
-                .label(title.clone())
-                .on_edit_opt(|s: &mut App| match &mut s.kernel.slots.get_mut(&PROMPT_DIALOG).state {
-                    PromptDialogState::Open { active: ActivePromptDialog::Prompt { input, .. }, .. } => Some(input.as_mut()),
-                    _ => None,
-                })
-                .on_submit(|s: &mut App, tx: &mut Tx| step_tx(s, PromptDialogEvent::Accept, tx));
-            if *secret {
-                input_builder = input_builder.secure().dir(rune::Direction::Ltr);
-            }
-            let field = input_builder.build(k).key(PROMPT_INPUT_KEY).autofocus();
+        ActivePromptDialog::Prompt { title, body, placeholder, confirm_label, cancel_label, field, input, .. } => {
+            let field = if *field == PromptField::Multiline {
+                // packages/ui/src/data-display/line-comment/line-comment.tsx uses a textarea
+                // for Markdown. Plain Return in Rune's paragraph editor normally emits submit.
+                let input = session_view::style::field(input, OPTION_DESC)
+                    .key(PROMPT_INPUT_KEY)
+                    .label(title.clone())
+                    .autofocus()
+                    .line_home_end(true)
+                    .color(p.text)
+                    .selection_style(p.field_selection)
+                    .placeholder(placeholder.clone(), p.faint)
+                    .w_full().min_h(96.0)
+                    .on_edit_opt(prompt_editor)
+                    .on_submit(|app: &mut App, tx: &mut Tx| {
+                        if let Some(input) = prompt_editor(app) { input.insert("\n"); }
+                        tx.instant();
+                    });
+                col().w_full().h(120.0).px(10.0).py(8.0).radius(6.0)
+                    .fill(p.standard.surface).border(1.0, p.border)
+                    .scroll(rune::ScrollSpec { stick_bottom: false }).child(input)
+            } else {
+                let mut builder = TextInput::new(input)
+                    .large().width(None).placeholder(placeholder.clone()).label(title.clone())
+                    .on_edit_opt(prompt_editor)
+                    .on_submit(|s: &mut App, tx: &mut Tx| step_tx(s, PromptDialogEvent::Accept, tx));
+                if *field == PromptField::Secret {
+                    builder = builder.secure().dir(rune::Direction::Ltr);
+                }
+                builder.build(k).key(PROMPT_INPUT_KEY).autofocus()
+            };
             let cancel = button(cancel_label.clone(), ButtonVariant::Ghost)
                 .on_press(|s: &mut App, tx: &mut Tx| dismiss(s, tx))
                 .build(k)

@@ -25,20 +25,66 @@ pub struct Saved {
     /// Sessions whose list changed since it was written.
     dirty: HashSet<String>,
     phase: Phase,
+    review_revision: Option<u64>,
 }
 
-type LoadedComments = Vec<(String, Vec<LineComment>)>;
+pub const REVIEW_PREFIX: &str = "review-comment:";
+
+enum StoredRow {
+    FileDrafts(String, Vec<LineComment>),
+    Review(Box<super::review::Comment>),
+}
+
+type LoadedComments = Vec<StoredRow>;
 type SavedSlot = Arc<Mutex<Option<LoadedComments>>>;
 
 #[derive(Default)]
-enum Phase {
-    /// Nothing read yet.
+enum Read {
     #[default]
     Unread,
-    /// The rows are being read on the storage thread.
     Reading(SavedSlot),
-    /// The stored lists are in.
+}
+
+enum Phase {
+    Loading {
+        read: Read,
+        /// Receipts can precede the corresponding annotation database rows on restart.
+        receipts: Vec<Accepted>,
+    },
     Read,
+}
+
+impl Default for Phase {
+    fn default() -> Self {
+        Self::Loading { read: Read::Unread, receipts: Vec::new() }
+    }
+}
+
+struct Accepted {
+    server: String,
+    session: String,
+    id: String,
+    body: String,
+}
+
+fn mark_sent(store: &mut super::review::Store, server: &str, session: &str, id: &str, body: &str) {
+    if store.get(id).is_some_and(|c| c.snapshot.review.server == server && c.snapshot.review.session == session && c.body.trim() == body.trim()) {
+        store.step(id, super::review::Event::Send);
+    }
+}
+
+pub fn accepted(comments: &mut super::LineComments, server: &str, session: &str, id: &str, body: &str) {
+    if let Phase::Loading { receipts, .. } = &mut comments.saved.phase
+        && comments.reviews.get(id).is_none()
+    {
+        receipts.push(Accepted { server: server.into(), session: session.into(), id: id.into(), body: body.into() });
+        return;
+    }
+    mark_sent(&mut comments.reviews, server, session, id, body);
+}
+
+pub fn loaded(comments: &super::LineComments) -> bool {
+    matches!(comments.saved.phase, Phase::Read)
 }
 
 impl Saved {
@@ -118,11 +164,11 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
     enum Action {
         None,
         StartRead,
-        Land(Vec<(String, Vec<LineComment>)>),
+        Land(LoadedComments),
     }
     let action = match &host.line_comments().saved.phase {
-        Phase::Unread if host.storage_ready() => Action::StartRead,
-        Phase::Reading(slot) => match slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        Phase::Loading { read: Read::Unread, .. } if host.storage_ready() => Action::StartRead,
+        Phase::Loading { read: Read::Reading(slot), .. } => match slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
             Some(lists) => Action::Land(lists),
             None => Action::None,
         },
@@ -137,7 +183,13 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
                 Box::new(move |rows| {
                     let lists = rows
                         .into_iter()
-                        .filter_map(|(k, v)| Some((k.strip_prefix(KEY_PREFIX)?.to_owned(), decode(&serde_json::from_str(&v).ok()?))))
+                        .filter_map(|(k, v)| {
+                            if let Some(id) = k.strip_prefix(REVIEW_PREFIX) {
+                                let c: super::review::Comment = serde_json::from_str(&v).ok()?;
+                                return (c.id == id).then(|| StoredRow::Review(Box::new(c)));
+                            }
+                            Some(StoredRow::FileDrafts(k.strip_prefix(KEY_PREFIX)?.to_owned(), decode(&serde_json::from_str(&v).ok()?)))
+                        })
                         .collect();
                     *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(lists);
                     if let Some(w) = wake {
@@ -145,18 +197,31 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
                     }
                 }),
             );
-            host.line_comments_mut().saved.phase = Phase::Reading(slot);
+            if let Phase::Loading { read, .. } = &mut host.line_comments_mut().saved.phase {
+                *read = Read::Reading(slot);
+            }
         }
         Action::Land(lists) => {
             let lc = host.line_comments_mut();
-            for (sid, list) in lists {
+            for row in lists {
+                let (sid, list) = match row {
+                    StoredRow::Review(comment) => {
+                        lc.reviews.restore(*comment);
+                        continue;
+                    }
+                    StoredRow::FileDrafts(sid, list) => (sid, list),
+                };
                 let session = lc.sessions.entry(sid).or_default();
                 // Comments written meanwhile keep their place after the stored ones.
                 let mine = std::mem::replace(&mut session.list, list);
                 let fresh: Vec<LineComment> = mine.into_iter().filter(|c| !session.list.iter().any(|x| x.id == c.id)).collect();
                 session.list.extend(fresh);
             }
-            lc.saved.phase = Phase::Read;
+            if let Phase::Loading { receipts, .. } = std::mem::replace(&mut lc.saved.phase, Phase::Read) {
+                for receipt in receipts {
+                    mark_sent(&mut lc.reviews, &receipt.server, &receipt.session, &receipt.id, &receipt.body);
+                }
+            }
             landed = true;
         }
         Action::None => {}
@@ -179,6 +244,23 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
                 Some(val) => host.save_comments_json(NAMESPACE, &key(&sid), &val),
                 None => host.delete_saved_comments(NAMESPACE, &key(&sid)),
             }
+        }
+    }
+    if loaded(host.line_comments()) {
+        let revision = host.line_comments().saved.review_revision;
+        let changes = if host.line_comments().reviews.pending.is_empty() { Vec::new() } else {
+            host.line_comments_mut().reviews.take_changes()
+        };
+        if let Some(update) = host.sync_review_comments(revision, changes) {
+            let lc = host.line_comments_mut();
+            let revision = match update {
+                super::review::sync::Update::Current(revision) => revision,
+                super::review::sync::Update::Reload { revision, rows } => {
+                    landed |= lc.reviews.adopt(rows);
+                    revision
+                }
+            };
+            lc.saved.review_revision = Some(revision);
         }
     }
     landed

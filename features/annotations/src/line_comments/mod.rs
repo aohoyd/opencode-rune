@@ -13,6 +13,7 @@
 pub mod focus;
 pub mod host;
 pub mod machine;
+pub mod review;
 pub mod saved;
 pub mod selection;
 pub mod view;
@@ -121,6 +122,11 @@ pub trait LineCommentsHost: QuoteHost + opencode_kernel::AppEnv {
         drop((namespace, on_loaded));
     }
 
+    /// Rebase pending review actions on the shared store and return rows when its revision changes.
+    fn sync_review_comments(&self, _revision: Option<u64>, _changes: Vec<review::sync::Change>) -> Option<review::sync::Update> {
+        None
+    }
+
     /// Persists a session's encoded comments JSON under `(namespace, key)`.
     fn save_comments_json(&self, namespace: &'static str, key: &str, value: &Value) {
         let _ = (namespace, key, value);
@@ -201,6 +207,7 @@ impl SessionComments {
 pub struct LineComments {
     pub selection: selection::State,
     pub sessions: HashMap<String, SessionComments>,
+    pub reviews: review::Store,
     next: u64,
     focus_seq: Seq,
     field_seq: Seq,

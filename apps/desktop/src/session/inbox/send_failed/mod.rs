@@ -168,6 +168,16 @@ impl SendFailedHost for App {
     }
 
     fn on_send_result(&mut self, id: &str, result: SendResult) {
+        if result == SendResult::Accepted
+            && let Some(sent) = self.unsent.get(id)
+            && let Some(prompt) = &sent.prompt
+        {
+            let server = crate::servers::runtime::active(self).scope();
+            crate::line_comments::accept_review_comments(
+                &mut self.kernel.slots.get_mut(&crate::line_comments::LINE_COMMENTS),
+                server.as_str(), &sent.session, &prompt.comments,
+            );
+        }
         crate::quote::send_result(self, id, result);
     }
 

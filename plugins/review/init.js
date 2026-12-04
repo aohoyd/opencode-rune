@@ -12,6 +12,7 @@ const panel = require("./panel");
 const TAB = "changes";
 
 module.exports = plugin.defineWindow((ctx) => {
+    require("./ext_findings").register(ctx);
     const I18n = ctx.GetService("I18n");
     const Sessions = ctx.GetService("Sessions");
     const Layout = ctx.GetService("Layout");

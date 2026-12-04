@@ -568,6 +568,11 @@ impl Writer {
             Cmd::CommitSoon => return true,
             Cmd::ShrinkMemory => rows::shrink_memory(&self.conn, &self.sqlite_bytes),
             Cmd::State { name, key, value } => self.state_event(WriteBehindEvent::Set { key: (name, key), value }),
+            Cmd::ConfirmState { name, key, done } => {
+                self.commit_buffered();
+                let result = self.conn.query_row("SELECT 1 FROM state WHERE name = ?1 AND key = ?2", (name, key), |_| Ok(()));
+                done(result.map_err(|e| StorageError(e.to_string())));
+            }
             Cmd::ClearState { name } => {
                 let n = name.clone();
                 self.state_event(WriteBehindEvent::Drop(Box::new(move |k: &StateKey, _: &Value| k.0 == n)));

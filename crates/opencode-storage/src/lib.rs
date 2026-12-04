@@ -223,6 +223,7 @@ pub(crate) use outbox::OutboxOp;
 pub(crate) enum Cmd {
     State { name: String, key: String, value: Option<Arc<str>> },
     ClearState { name: String },
+    ConfirmState { name: String, key: String, done: Done },
     /// `rev`: the draft journal's revision of this text (0 for a document it doesn't record).
     Doc {
         key: String,

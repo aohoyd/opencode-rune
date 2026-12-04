@@ -25,6 +25,8 @@ pub struct UiEvent {
     pub text: Option<String>,
     /// A `change` event: the new state.
     pub checked: Option<bool>,
+    /// The side of a custom diff gutter press.
+    pub side: Option<CommentSide>,
     /// A `select` event: the picked path.
     pub path: Option<String>,
     /// A `change` event of `ui.segmented`: the picked item's id.
@@ -92,7 +94,7 @@ pub struct UiEvent {
     /// Normalized vertical fraction in `[0, 1]` for `onScroll` and `onDrag`.
     pub fy: Option<f64>,
 }
-impl_record!(UiEvent, ["kind", "key", "entered", "text", "checked", "path", "value", "first", "last", "shift", "alt", "mod", "x", "y", "nx", "ny", "width", "height", "button", "buttons", "inside", "ctrl", "meta", "dx", "dy", "precise", "keyName", "data", "group", "placement", "size", "cancelled", "href", "phase", "maxX", "maxY", "fx", "fy"], [], []);
+impl_record!(UiEvent, ["kind", "key", "entered", "text", "checked", "side", "path", "value", "first", "last", "shift", "alt", "mod", "x", "y", "nx", "ny", "width", "height", "button", "buttons", "inside", "ctrl", "meta", "dx", "dy", "precise", "keyName", "data", "group", "placement", "size", "cancelled", "href", "phase", "maxX", "maxY", "fx", "fy"], [], []);
 
 /// Offsets from the parent's edges for an out-of-flow node. Give one or two per axis.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -183,7 +185,6 @@ impl_record!(NumberFormat, ["style", "notation", "currency", "maxFraction", "loc
 /// An account allowance window reported by the active harness.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[non_exhaustive]
 pub struct AllowanceWindow {
     /// Window label from the usage provider.
     pub label: String,

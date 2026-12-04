@@ -25,6 +25,7 @@ fn browser_note_cards(s: &mut App) {
     crate::open_scene(s);
     s.finish_stream();
     let commented = NoteComment {
+        review_comment_id: None,
         origin: "browser".into(),
         label: "Browser annotation".into(),
         title: Some("button.submit".into()),
@@ -37,6 +38,7 @@ fn browser_note_cards(s: &mut App) {
         live_href: None,
     };
     let bare = NoteComment {
+        review_comment_id: None,
         origin: "browser".into(),
         label: "Browser annotation".into(),
         title: Some("nav > a.pricing".into()),

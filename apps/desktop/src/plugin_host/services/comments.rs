@@ -1,6 +1,8 @@
 //! The `Comments` window-half service: unified read/write access to inline draft line comments
 //! stored in `features/annotations::line_comments` (`crate::line_comments::LINE_COMMENTS`).
 
+pub mod reviews;
+
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
@@ -171,6 +173,7 @@ impl binding::Service for CommentsHost {
 
 /// Builds the `Comments` JS service object.
 pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
+    reviews::build(ctx, vmx, obj)?;
     binding::register(
         ctx,
         obj,
@@ -201,6 +204,8 @@ fn comment_exists(app: &App, sid: &str, id: &str) -> bool {
 pub fn version(app: &App, sid: &str) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     let lc = app.kernel.slots.get(&LINE_COMMENTS);
+    lc.reviews.generation.hash(&mut h);
+    crate::storage::revision(crate::line_comments::saved::NAMESPACE).hash(&mut h);
     if let Some(s) = lc.session(sid) {
         s.list.len().hash(&mut h);
         for c in &s.list {

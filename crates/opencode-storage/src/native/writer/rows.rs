@@ -141,6 +141,7 @@ pub(super) fn cmd_name(cmd: &Cmd) -> &'static str {
     match cmd {
         Cmd::State { .. } => "a state row",
         Cmd::ClearState { .. } => "clearing a namespace",
+        Cmd::ConfirmState { .. } => "confirming a saved state row",
         Cmd::Doc { .. } => "a document",
         Cmd::Blob { .. } => "a blob",
         Cmd::Window { .. } => "a window frame",

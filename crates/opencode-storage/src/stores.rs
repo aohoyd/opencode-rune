@@ -56,6 +56,11 @@ impl StateStore<'_> {
         revision
     }
 
+    /// Completes on the writer after earlier writes have landed and the row exists on disk.
+    pub fn confirm_present(&self, name: &str, key: &str, done: crate::Done) {
+        self.storage.send(Cmd::ConfirmState { name: name.into(), key: key.into(), done });
+    }
+
     /// Every row of `name`; none until a lazy namespace is loaded ([`StateStore::load`]).
     pub fn items(&self, name: &str) -> Option<Vec<(String, Arc<str>)>> {
         self.storage.cache().items(name)
