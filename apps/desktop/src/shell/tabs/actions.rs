@@ -623,7 +623,8 @@ impl App {
             NavSurface::Sections => crate::tabs::sections::visible_uids(self).unwrap_or_else(plain),
             NavSurface::NewNavSessions => crate::shell::navigation::list::visible_uids(self),
             NavSurface::NewNavTabs => crate::shell::navigation::tabs::visible_uids(self),
-            NavSurface::ProjectPanel | NavSurface::Narrow | NavSurface::PlainTabs => plain(),
+            NavSurface::ProjectPanel => crate::view::sidebar::project_panel::visible_uids(self),
+            NavSurface::Narrow | NavSurface::PlainTabs => plain(),
         }
     }
 
@@ -656,6 +657,7 @@ impl App {
             (
                 Route::Session { id, server },
                 NavSurface::Inbox
+                | NavSurface::ProjectPanel
                 | NavSurface::Recent
                 | NavSurface::ConsolidatedList
                 | NavSurface::ConsolidatedSections

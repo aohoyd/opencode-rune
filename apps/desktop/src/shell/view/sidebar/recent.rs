@@ -563,7 +563,7 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&here, &info.id, u)).map(|i| i + 1);
         let avatar = || crate::icons::tab_badge(s, p, s.project_for_session(info), &info.title, shortcut, show_hints);
         let (item, label) = if project_panel {
-            let (item, label) = super::project_panel::pinned_item(s, p, info, avatar);
+            let (item, label) = super::project_panel::pinned_item(s, p, info, avatar, show_hints && shortcut.is_some());
             (item, Some(label))
         } else {
             (TabItem::new(info.id.as_str(), crate::tabs::tab_title(&info.title)).status(status(s, &info.id, muted)).avatar(avatar()), None)

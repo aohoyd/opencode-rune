@@ -143,6 +143,10 @@ impl App {
             self.select_tab(id, tx);
             return;
         }
+        if self.nav_surface() == NavSurface::ProjectPanel {
+            self.open_inbox_session(id, tx);
+            return;
+        }
         if let Some((server, sid)) = self.resolve_session_uid(id) {
             crate::servers::runtime::switch(self, &server);
             self.open(&sid, tx);

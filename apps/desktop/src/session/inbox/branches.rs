@@ -1,7 +1,9 @@
 //! Per-directory Git branch lookups for Inbox, Home, and draft pickers (`InboxBranchEntry`).
 pub(super) mod project_panel;
+pub(crate) mod forge;
+mod requests;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -143,6 +145,7 @@ fn next_branches_id() -> u64 {
 }
 
 pub struct Branches {
+    pub(crate) requests: RefCell<requests::Watches>,
     project_sessions: Option<(ServerKey, u64)>,
     id: u64,
     version: u64,
@@ -156,6 +159,7 @@ pub struct Branches {
 impl Default for Branches {
     fn default() -> Self {
         Self {
+            requests: RefCell::default(),
             project_sessions: None,
             id: next_branches_id(),
             version: 0,
@@ -303,6 +307,7 @@ impl Branches {
             let k = branch_key(server, dir);
             let next = Branch::Ok(GitHead::from_vcs(branch, detached));
             if self.by_dir.get(&k) != Some(&next) {
+                self.requests.get_mut().invalidate(dir);
                 self.by_dir.insert(k, next);
                 self.version = self.version.wrapping_add(1);
             }
