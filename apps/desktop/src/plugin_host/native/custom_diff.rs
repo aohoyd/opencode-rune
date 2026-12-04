@@ -2,6 +2,7 @@
 //! rendered natively inside `ui.diffView` using `opencode_code_view::DiffViewer` and reaped on
 //! plugin reload or stop.
 
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -50,6 +51,7 @@ pub struct CustomDiffEntry {
     pub id: u64,
     pub diffs: DiffDocState,
     pub active_path: Option<String>,
+    pub collapsed: std::collections::HashSet<String>,
     pub stamp: u64,
     pub approx_bytes: usize,
     pub applied_props: Option<AppliedProps>,
@@ -406,6 +408,7 @@ fn create_custom_diff(vmx: &Rc<Vmx>, file_diffs: Vec<FileDiff>, input_bytes: usi
             id,
             diffs,
             active_path,
+            collapsed: Default::default(),
             stamp: 1,
             approx_bytes,
             applied_props: None,
@@ -626,7 +629,7 @@ pub fn view(app: &App, a: &mut NodeArgs, id: u64, plugin: Option<&str>) -> Resul
                 None => &mut st.empty,
             }
         },
-    )
-    .build(app, &pal);
+    );
+    let viewer = viewer.build(app, &pal);
     Ok(col().w_full().grow(1.0).min_h(0.0).child(viewer))
 }

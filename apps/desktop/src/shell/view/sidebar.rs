@@ -408,21 +408,26 @@ fn actions(s: &App, p: &Pal, home: bool, new: impl Fn() -> El) -> Vec<El> {
             .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
-    let mut out = Vec::with_capacity(4);
+    let requests = || action_row(p, "vertical-tabs-pull-requests", &ic::REVIEW, t!("rune.pullRequests.title"), vec![],
+        matches!(*s.route, Route::PullRequests { .. }) && !s.settings_open()).on_press_tx(crate::route::toggle_pull_requests);
+    let mut out = Vec::with_capacity(5);
     if s.settings.navigation_prototype() {
         out.push(new());
         out.push(home_row());
         out.push(automations());
+        out.push(requests());
         out.push(settings());
     } else if s.project_navigation() {
         out.push(new());
         out.push(search());
         out.push(automations());
+        out.push(requests());
         out.push(settings());
     } else {
         out.push(home_row());
         out.push(search());
         out.push(automations());
+        out.push(requests());
         out.push(new());
     }
     out

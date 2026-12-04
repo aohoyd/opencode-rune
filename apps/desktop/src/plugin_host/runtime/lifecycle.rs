@@ -138,7 +138,7 @@ fn start_loaded(app: &mut App, i: usize) {
     app.plugins.shared.videos.borrow_mut().reap_vm(&id, vm);
     app.plugins.shared.audio.borrow_mut().reap_vm(&id, vm);
     services::notifications::reap_window(app, &id, vm);
-    services::store::withdraw_owner(&id, plugin::Kind::Window, vm);
+    services::store::withdraw_window(app, &id, vm);
     services::browser_contract::revoke_half(&half.token, vm);
     crate::plugin_host::native::embeds::reap_plugin(app, &id, vm);
     crate::plugin_host::aux_windows::reap_plugin(app, &id, vm);
@@ -266,7 +266,7 @@ pub fn dispose_window(app: &mut App, reason: opencode_plugin_spec::DisposeReason
         }
         services::reap(&half, None);
         if let Some(vm) = vm {
-            services::store::withdraw_vm(&half.id, plugin::Kind::Window, vm);
+            services::store::withdraw_window_vm(app, &half.id, vm);
         }
         services::browser_contract::revoke_half(&half.token, None);
     }
@@ -290,7 +290,7 @@ fn stop(app: &mut App, i: usize, script: Script) {
     crate::plugin_host::contrib::bump();
     services::reap(&half, None);
     if let Some(vm) = vm {
-        services::store::withdraw_vm(&half.id, plugin::Kind::Window, vm);
+        services::store::withdraw_window_vm(app, &half.id, vm);
     }
     services::browser_contract::revoke_half(&half.token, None);
     crate::plugin_host::native::embeds::reap_plugin(app, &half.id, None);
@@ -402,7 +402,7 @@ fn finish_adopted(app: &mut App, i: usize, vm: Option<u64>, tx: Option<&mut Tx>)
     app.plugins.shared.videos.borrow_mut().reap_vm(&id, vm);
     app.plugins.shared.audio.borrow_mut().reap_vm(&id, vm);
     services::notifications::reap_window(app, &id, vm);
-    services::store::withdraw_owner(&id, plugin::Kind::Window, vm);
+    services::store::withdraw_window(app, &id, vm);
     services::browser_contract::revoke_half(&half.token, vm);
     crate::plugin_host::native::embeds::reap_plugin(app, &id, vm);
     crate::plugin_host::aux_windows::reap_plugin(app, &id, vm);

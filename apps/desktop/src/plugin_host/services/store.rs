@@ -425,14 +425,22 @@ fn session_scope(app: &crate::App, session: &str) -> (String, bool) {
     if session.is_empty() {
         return (String::new(), true);
     }
-    let tab = app.tabs.iter().find(|t| t.id == session && !t.is_draft());
-    let server =
-        tab.map_or_else(|| crate::servers::runtime::active(app).clone(), |t| t.server.clone());
-    let directory = app
-        .session(session)
-        .filter(|_| server == *crate::servers::runtime::active(app))
-        .map(|s| s.directory.clone())
-        .or_else(|| tab.map(|t| t.directory.clone()))
+    let active = crate::servers::runtime::active(app);
+    let listed = app.session(session);
+    let owner = match &*app.route {
+        crate::Route::Session { id, server } if id == session => Some(server),
+        _ => listed.map(|_| active),
+    };
+    let mut tabs = app.tabs.iter().filter(|t| t.id == session && !t.is_draft());
+    let tab = match owner {
+        Some(server) => tabs.find(|t| t.server == *server),
+        None => tabs.min_by_key(|t| t.server != *active),
+    };
+    let server = owner.or_else(|| tab.map(|t| &t.server)).unwrap_or(active);
+    let directory = listed
+        .filter(|_| server == active)
+        .map(|s| s.directory.as_str())
+        .or_else(|| tab.map(|t| t.directory.as_str()))
         .unwrap_or_default();
     (
         session_state_key(
@@ -481,6 +489,9 @@ pub fn withdraw_vm(owner: &str, kind: Kind, vm: u64) {
 pub fn owns_contract_from_vm(owner: &str, kind: Kind, vm: u64) -> bool {
     opencode_plugin_runtime::contracts::owns_any_from_vm(owner, kind, vm)
 }
+mod request_contract;
+pub use request_contract::withdraw_window;
+pub use request_contract::withdraw_window_vm;
 
 fn invoke_contract_in_vm(vm_id: u64, f: &JsFn, args: &[Data]) -> Result<Data, String> {
     if let Some(res) = cx::with_app(|app| {
@@ -510,7 +521,7 @@ fn contracts(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     opencode_plugin_runtime::contracts::build(
         ctx,
         obj,
-        vmx.half.id.clone(),
+        request_contract::owner_for(vmx)?,
         vmx.half.kind,
         move || v_vm.vm.get(),
         move |ctx, name| make_signal(ctx, &v_sig, name),
@@ -540,7 +551,7 @@ fn contracts(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
             ));
         }
         let target = base_provide.val(ctx);
-        let id_val = arg_val(args, 0);
+        let id_val = ctx.new_str(&request_contract::key(id)?);
         let val = arg_val(args, 1);
         call_fn_val(ctx, target, args.this(), &[id_val, val])
     });
@@ -559,7 +570,7 @@ fn contracts(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
             });
         }
         let target = base_use.val(ctx);
-        let id_val = arg_val(args, 0);
+        let id_val = ctx.new_str(&request_contract::key(id)?);
         call_fn_val(ctx, target, args.this(), &[id_val])
     });
 

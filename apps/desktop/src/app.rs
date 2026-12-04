@@ -8,7 +8,6 @@ use opencode_kit::client::{DEFAULT_SERVER, Incoming, Request, Server, Write};
 use opencode_kit::model::{Inbox, Pending, Project, SessionInfo, Transcript};
 use opencode_kit::servers::ServerKey;
 use rune::{KeyEvent, TextEdit, Tracked, Tx, Waker};
-use serde_json::Value;
 
 use crate::pickers::PickerHost as _;
 use crate::shell::app_state::{
@@ -319,6 +318,9 @@ impl App {
     pub(crate) fn new_window(window: windows::Window) -> App {
         rune::marks::mark("state.load");
         let mut app = telemetry::startup("launch.load", || Self::load(window));
+        if app.persists() {
+            knobs::restore(&mut app);
+        }
         appearance::apply_args(&mut app);
         if let Some(layout) = arg("--tab-layout") {
             app.settings.tab_layout = layout_state::TabLayout::parse(Some(&layout));
@@ -335,13 +337,14 @@ impl App {
         for pair in all.iter().zip(all.iter().skip(1)).filter(|(k, _)| *k == "--knob").map(|(_, v)| v) {
             knobs::apply_arg(&mut app, pair);
         }
+        knobs::mark_synced(&app);
         session_view::scroller::set_device_scale(windows::view_scale(&app));
         rune::marks::mark("state.restored");
         app
     }
 
     pub(crate) fn load_fixture(&mut self, src: &str) {
-        let v: Value = serde_json::from_str(src).unwrap_or_else(|e| panic!("fixture JSON: {e}"));
+        let (v, transcripts) = opencode_kit::model::parse_fixture_json(src).unwrap_or_else(|e| panic!("fixture JSON: {e}"));
         #[cfg(not(target_arch = "wasm32"))]
         crate::session::agents::usage::load_fixture(self, &v["allowances"]);
         self.composer_ext.pickers.load(&v);
@@ -351,11 +354,8 @@ impl App {
         *self.now_ms = *self.fixture_run.base_ms;
         *self.projects = opencode_kit::model::parse_projects(&v["projects"]);
         *self.sessions = opencode_kit::model::parse_sessions(&v["sessions"]);
-        if let Some(map) = v["messages"].as_object() {
-            for (id, list) in map {
-                let msgs = opencode_kit::model::parse_messages(&serde_json::json!({ "data": list }));
-                self.transcripts.insert(id.clone(), Transcript { session: id.clone(), messages: msgs });
-            }
+        for (id, messages) in transcripts {
+            self.transcripts.insert(id.clone(), Transcript::new(id, messages));
         }
         let ids: Vec<String> = v["tabs"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect();
         *self.tabs = ids.iter().map(|id| Tab::session(id.clone(), "", "")).collect();
@@ -747,7 +747,7 @@ impl App {
             match &*self.route {
                 Route::Session { id, .. } => self.session(id).map(|s| s.directory.clone()),
                 Route::Draft(_) => Some(self.draft_dir().to_owned()),
-                Route::Home | Route::Automations => None,
+                Route::Home | Route::Automations | Route::PullRequests { .. } => None,
             }
         };
         let dir = start_location::resolve(self, here);

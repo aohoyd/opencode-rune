@@ -97,7 +97,7 @@ type MenuName = "session.panel" | "server.add" | "server.row" | "session.message
 type MenubarMenu = "app" | "file" | "edit" | "view" | "go" | "window" | "help";
 
 /** A fixed place in the app's shell that a slot fills. */
-type SlotName = "window.bottom" | "window.right" | "session.header" | "session.location.menu" | "session.panel.end" | "session.panel.new" | "session.panel.new.list" | "home.main" | "new-session.composer.after" | "session.message.footer" | "session.message.menu" | "sidebar.section" | "sidebar.header" | "window.overlay";
+type SlotName = "window.bottom" | "window.right" | "session.header" | "session.location.menu" | "session.panel.end" | "session.panel.new" | "session.panel.new.list" | "pull-requests.main" | "home.main" | "new-session.composer.after" | "session.message.footer" | "session.message.menu" | "sidebar.section" | "sidebar.header" | "window.overlay";
 
 /** A host settings page a settings page can add a section to. */
 type HostSettingsPage = "general" | "servers";
@@ -5478,7 +5478,7 @@ interface UiFileTreeProps {
     cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
     /** The tree, from `Workspace.OpenTree`. */
     tree: FileTreeModel;
-    /** Shows only these workspace paths and the folders above them, all known at once: a change list rather than the folder's listing. */
+    /** For a workspace tree, filters the checkout to these paths and their parent folders. For a custom diff tree, supplies the complete file inventory, including paths outside the current preview document. */
     allowed?: string[];
     /** A change letter at the end of these paths' rows: `A`, `D` or `M`. */
     kinds?: Record<string, ChangeKind>;
@@ -7789,11 +7789,29 @@ interface CodeBlockActionSpec {
     run: (props: CodeBlockProps) => void;
 }
 
+/** A project on the selected server. */
+interface BoardProject {
+    /** Display name. */
+    name: string;
+    /** Checkout directory. */
+    directory: string;
+}
+
 /** What a slot's render receives. */
 interface SlotProps {
+    /**
+     * Project inventory on the Pull requests page.
+     * @since 1.16
+     */
+    projects?: BoardProject[];
+    /**
+     * Available page height.
+     * @since 1.16
+     */
+    height?: number;
     /** Session slots: the session. */
     sessionId?: string;
-    /** Session slots: its workspace folder. */
+    /** The session's workspace folder, or the initial project directory for the Pull requests page. */
     directory?: string;
     /** `session.header`: the timeline is on screen. */
     active?: boolean;
@@ -7803,17 +7821,17 @@ interface SlotProps {
     shown?: boolean;
     /** New tab slots: the pane (`side`, `split`, or `bottom`). */
     pane?: string;
-    /** New tab, `window.bottom`, and `window.right` slots: the available width in points. */
+    /** New tab, Pull requests, `window.bottom`, and `window.right` slots: the available width in points. */
     width?: number;
     /**
      * `window.bottom` and `window.right` slots: the available height in points.
      * @since 1.17
      */
     height?: number;
-    /** New tab slots: incremented when the user explicitly asked for this New tab, so its first field takes focus once. */
+    /** New tab slots: incremented when the user explicitly asked for this New tab, so its first field takes focus once. On the Pull requests page it identifies the current visit. */
     focusToken?: number;
     /**
-     * Home, draft, sidebar, and overlay slots: the active server key.
+     * The active server key for Home, draft, sidebar, and overlay slots. The Pull requests page receives the server key captured when it opened.
      * @since 1.14
      */
     server?: string;
