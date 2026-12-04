@@ -88,6 +88,7 @@ rune-parts = { path = "../../crates/rune-parts", features = ["view"] }
 rune-psychoscript = { workspace = true, features = ["serde"] }
 rune-register.workspace = true
 rune = { workspace = true, features = ["avif"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 rune-kit = { workspace = true, features = ["markdown", "mermaid", "math"] }
 rune-perf-monitor.workspace = true
 rune-theme-opencode.workspace = true

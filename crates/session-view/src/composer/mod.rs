@@ -326,6 +326,8 @@ pub trait ComposerHost: TimelineHost {
     fn composer_quote_chips(&self, _p: &Pal) -> Vec<El> {
         Vec::new()
     }
+    /// An embedded workflow may take ownership of normal Send, even with an empty draft.
+    fn composer_send_ready(&self) -> Option<bool> { None }
     fn composer_has_extra_payload(&self) -> bool {
         false
     }
@@ -406,6 +408,7 @@ pub trait ComposerHost: TimelineHost {
 /// Whether the composer holds something to send: words (whitespace doesn't count), or files,
 /// paths and quotes outside shell mode.
 pub fn ready<S: ComposerHost>(s: &S) -> bool {
+    if let Some(ready) = s.composer_send_ready() { return ready; }
     let has_extra = !s.composer_attachments().is_empty()
         || !s.composer_path_attachments().is_empty()
         || s.composer_has_extra_payload();
@@ -414,7 +417,7 @@ pub fn ready<S: ComposerHost>(s: &S) -> bool {
 
 /// Whether Send shows as Stop: the open session is busy and there's nothing to send.
 pub fn stopping<S: ComposerHost>(s: &S) -> bool {
-    s.composer_busy() && !ready(s) && !s.composer_dictating()
+    s.composer_send_ready().is_none() && s.composer_busy() && !ready(s) && !s.composer_dictating()
 }
 
 /// Stop takes Send's place as soon as a send leaves the composer blank, so the second click of a
@@ -484,6 +487,19 @@ pub fn stop_from_click<S: ComposerHost>(s: &mut S, tx: &mut Tx) {
         eff == StopGuardEffect::AllowStop
     });
     if allow {
+        s.composer_stop(tx);
+    }
+}
+
+/// ↵ (⌘↵ too): sends, or stops the run when Send shows as Stop, as Desktop does. A held ↵'s
+/// repeats never stop it.
+pub fn submit_or_stop<S: ComposerHost>(s: &mut S, tx: &mut Tx) {
+    if s.composer_send_ready() == Some(false) { return; }
+    // A queued prompt open for an edit goes back to the queue, even blank (`model.ts:550-556`).
+    if !stopping(s) || s.composer_editing() {
+        return s.composer_send(tx);
+    }
+    if !tx.key_repeat() {
         s.composer_stop(tx);
     }
 }
@@ -570,7 +586,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
     let docked = s.composer_docked_actions() && scope.is_empty();
 
     let ready = ready(s);
-    let busy = s.composer_busy();
+    let busy = s.composer_send_ready().is_none() && s.composer_busy();
     let stop = stopping(s);
     let glyph = match (stop, s.composer_shell_mode()) {
         (true, _) => icon(&ic::STOP, 16.0).key("stop-glyph"),

@@ -533,6 +533,10 @@ impl DiffDocState {
         self.sole_sides.get(file).copied().flatten().or_else(|| self.files.get(file)?.sole_side())
     }
 
+    pub fn row_keys_version(&self) -> u64 {
+        self.keys_rev
+    }
+
     pub fn collapsed(&self, file: usize) -> bool {
         self.ui.get(file).is_some_and(|u| u.collapsed)
     }

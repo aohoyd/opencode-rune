@@ -35,8 +35,6 @@ impl App {
     /// Sends the composer's prompt with explicit [`SubmitMode`] (`Default`, `Alternate`, or
     /// `QueueFirst`).
     pub fn submit_mode(&mut self, mode: SubmitMode, tx: &mut Tx) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if crate::session::agents::submit(self, tx) { return; }
         let alternate = mode == SubmitMode::Alternate;
         // An undo of a queued prompt holds the submit; a queued prompt open in the composer goes
         // back to the queue (Return / Alt+Return) or steers (Mod+Return) instead of a new send
@@ -80,6 +78,9 @@ impl App {
                 return;
             }
         }
+        if mode == SubmitMode::Default && crate::surfaces::plan_review::submit_composer(self, tx) { return; }
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::submit(self, tx) { return; }
         // With no draft to send, Mod+Enter in a normal-mode composer promotes and steers the next
         // queued prompt immediately (`composer/model.ts:562-568`, `#63111`). Plain Enter, Alt+Enter,
         // parked sessions, and shell mode leave the queue alone.

@@ -47,6 +47,7 @@ pub(crate) const ORDER: &[&str] = &[
     "Timeline/Tool rows",
     "Timeline/Long tool group",
     "Timeline/Tool row fold",
+    "Timeline/Local agent activity",
     "Timeline/Selection",
     "Timeline/Find",
     "Timeline/Quote",

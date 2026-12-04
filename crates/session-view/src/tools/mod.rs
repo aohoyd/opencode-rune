@@ -223,7 +223,7 @@ pub fn shows_body_with<S: TimelineHost>(s: &S, cx: Ctx, c: &Call, after_changes:
     let is_shell_msg = c.summary().shell_message;
     let cx = if is_shell_msg { Ctx { live: true, ..cx } } else { cx };
     let script_error = c.is_script_error();
-    if *c.status == ToolStatus::Error && (script_error || c.name != "execute") && !c.is_stopped() {
+    if *c.status == ToolStatus::Error && (script_error || c.name != "execute") && !c.is_stopped() && !matches!(c.name, "shell" | "bash") {
         return crate::disclosure::is_open(s, &key(c.id), default_open(s, c));
     }
     match c.name {
@@ -276,7 +276,7 @@ pub fn view_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, after_chang
         // A call stopped by the user or interrupted by a sibling error renders as its own tool row
         // rather than a failure card (`ToolDisplay`'s `stopped`, `opencode#68000`).
         let script_error = c.is_script_error();
-        if *c.status == ToolStatus::Error && (script_error || c.name != "execute") && !c.is_stopped() {
+        if *c.status == ToolStatus::Error && (script_error || c.name != "execute") && !c.is_stopped() && !matches!(c.name, "shell" | "bash") {
             return error::card(s, p, cx.session, c);
         }
         match c.name {

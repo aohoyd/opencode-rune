@@ -571,11 +571,7 @@ impl DiffDocState {
 
     fn per_viewer_estimated_bytes(&self) -> usize {
         let mut total = 0usize;
-        for (k, src) in self.full_texts.iter() {
-            total = total
-                .saturating_add(k.capacity())
-                .saturating_add(src.estimated_bytes());
-        }
+        total = total.saturating_add(self.full_texts.total_bytes());
         if let Ok(chunks) = self.chunks.try_borrow() {
             for c in chunks.values() {
                 total = total.saturating_add(c.estimated_bytes());

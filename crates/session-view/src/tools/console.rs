@@ -21,12 +21,11 @@ pub fn shell<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     let sum = c.summary();
     let command = sum.command().unwrap_or("");
     let out = current_output(s, c);
-    // While open the command shows in the console, so the trigger drops it.
     let writing = command.is_empty() && d.phase == Phase::Pending;
-    let subtitle = match (d.open() && out.len() <= log::INLINE, writing) {
-        (true, _) => None,
-        (false, true) => Some(opencode_i18n::t!("ui.tool.shell.writingCommand").to_owned()),
-        (false, false) => Some(one_line(command)),
+    let subtitle = if writing {
+        Some(opencode_i18n::t!("ui.tool.shell.writingCommand").to_owned())
+    } else {
+        Some(one_line(command))
     };
     let t = Trigger { title: opencode_i18n::t!("ui.tool.shell").into(), compact: true, subtitle, code: !writing, tag: outcome(c), ..Default::default() };
     if let Excerpt::Ends {first, last, bytes} = Excerpt::new(out) {
@@ -47,6 +46,9 @@ pub fn shell<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
             let head=super::plain::clean(first);
             let tail=super::plain::clean(last);
             let excerpt = readable(p,text(format!("{head}\n…\n{tail}")).font(TOOL_CODE).color(p.muted).wrap_anywhere()).key("excerpt").w_full().pt(4.0);
+            let excerpt = col().w_full()
+                .children((!command.is_empty()).then(|| readable(p, text(command.to_owned()).font(TOOL_CODE).color(p.text).wrap_anywhere())))
+                .child(excerpt);
             // The size and its action stay; only the excerpt folds away, with top padding inside
             // the slot so a zero-height closing wrapper leaves no flex gap behind.
             card=card.child(crate::disclosure::body_slot(crate::disclosure::reveal(s.knobs(),excerpt), d.shutting));
@@ -56,7 +58,27 @@ pub fn shell<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     // Open, the console starts the small gap under the trigger's line, which ends 6 above the
     // trigger's foot (`timeline-next.css:395-402`, `:486-494`).
     disclosure(s, trigger(s, p, cx, c, d, t, Press::Toggle(super::key(c.id)), None), d, || {
-        body(console(s, p, cx.session, c.id, (!command.is_empty()).then_some(command), out), false, crate::timeline::rhythm::S - 6.0)
+        let expanded_key = super::sub_key(c.id, "all-lines");
+        let all = crate::disclosure::is_open(s, &expanded_key, false);
+        let lines = out.lines().count();
+        let preview = if all { out } else { &out[..out.split_inclusive('\n').take(10).map(str::len).sum()] };
+        let failed = crate::activity::rules::failed_summary(c.name, c.status, c.summary());
+        let mut card = col().w_full().gap(4.0).child(console_card(s, p, cx.session, c.id, (!command.is_empty()).then_some(command), preview, failed));
+        if let Some(error) = c.summary().error().filter(|e| !e.is_empty() && *e != out) {
+            card = card.child(text(error.to_owned()).font(TOOL_CODE).color(p.danger).wrap_anywhere());
+        }
+        if let Some(code) = c.summary().exit() {
+            card = card.child(text(opencode_i18n::t!("ui.timeline.shell.exit", code = code)).font(TOOL_CODE)
+                .color(if code == 0 { p.muted } else { p.danger }));
+        }
+        if lines > 10 {
+            let label = if all { opencode_i18n::t!("ui.common.showLess").to_owned() } else { opencode_i18n::t!("rune.diff.showAll", count = lines) };
+            card = card.child(row().key("lines").self_start().role("button").expanded(all).label(&label).focus_default(p)
+                .px(6.0).py(3.0).radius(4.0).fill(p.layer2).hover(p.hover)
+                .on_press(crate::disclosure::set::<S>(expanded_key, all, super::key(c.id)))
+                .child(text(label).font(TOOL_CODE).color(p.muted)));
+        }
+        body(card, false, crate::timeline::rhythm::S - 6.0)
     })
 }
 
@@ -76,6 +98,7 @@ fn outcome(c: &Call) -> Option<(String, bool)> {
     sum.exit()
         .filter(|e| *e != 0)
         .map(|e| (opencode_i18n::t!("ui.timeline.shell.exit", code = e), true))
+        .or_else(|| (*c.status == opencode_kit::model::ToolStatus::Error).then(|| (opencode_i18n::t!("ui.toolErrorCard.failed").to_owned(), true)))
 }
 
 /// The shell a shell call's console reads its output from, and whether it reads it again each
@@ -110,7 +133,7 @@ const RING: f32 = 0.5;
 const MAX_JSON_FORMAT_BYTES: usize = 256 * 1024;
 const MAX_SYNTAX_BYTES: usize = 64 * 1024;
 
-fn console_shell(p: &Pal, stack: El) -> El {
+fn console_shell(p: &Pal, stack: El, max_height: f32, failed: bool) -> El {
     // A terminal reads left to right in any window; its Copy buttons stay at its right.
     // `border: 0.5px solid border-base` (`message-part.css:806`) takes its device pixel in layout, as
     // Chromium's does, so the sections' fills never round onto it at a fractional offset.
@@ -122,7 +145,7 @@ fn console_shell(p: &Pal, stack: El) -> El {
     let viewport = crate::scroller::scroller("scroll").hidden(
         col()
             .w_full()
-            .max_h(MAX_H)
+            .max_h(max_height)
             .shrink()
             .min_h(0.0)
             .corners([inner; 4])
@@ -138,9 +161,9 @@ fn console_shell(p: &Pal, stack: El) -> El {
         .key("console")
         .dir(rune::Direction::Ltr)
         .w_full()
-        .max_h(MAX_H + 2.0 * ring)
+        .max_h(max_height + 2.0 * ring)
         .radius(RADIUS)
-        .border(RING, p.border)
+        .border(RING, if failed { p.danger_border } else { p.border })
         .border_layout()
         .fill(p.bg_base)
         .hover_group_focus()
@@ -163,6 +186,10 @@ fn highlighted_code<S: TimelineHost>(p: &Pal, raw: &str, lang: &str, limit: usiz
 /// (`bash-scroll`, no scroll bar). The ring stays whole round all four corners, the scroll
 /// viewport clipped concentrically inside it.
 pub fn console<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, command: Option<&str>, out: &str) -> El {
+    console_card(s, p, session, id, command, out, false)
+}
+
+fn console_card<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, command: Option<&str>, out: &str, failed: bool) -> El {
     let mut stack = col().key("bash-body").w_full();
     if let Some(cmd) = command {
         let words = text(cmd.to_owned()).font(TOOL_CODE).color(p.text).wrap_anywhere();
@@ -177,7 +204,7 @@ pub fn console<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, command
         let copy = move |s: &mut S| with_call(s, &sess, &cid, |c| super::plain::clean(current_output(s, &c)).into_owned());
         stack = stack.child(section(s, p, id, Part { name: "result", fill: p.layer1, label: opencode_i18n::t!("ui.message.copyOutput"), rule: command.is_some() }, words, copy));
     }
-    console_shell(p, stack)
+    console_shell(p, stack, if command.is_some() { MAX_H * 2.0 } else { MAX_H }, failed)
 }
 
 /// Reuses [`console`]'s card, hairline border, scroll viewport, and hover-reveal copy buttons
@@ -220,7 +247,7 @@ pub(crate) fn script_console<S: TimelineHost>(
         };
         stack = stack.child(section(s, p, notice_id, Part { name: "result", fill, label, rule: code.is_some() }, words, copy_result));
     }
-    console_shell(p, stack)
+    console_shell(p, stack, MAX_H, false)
 }
 
 /// Resolve by identity on a user action; mounting the card never clones a whole raw output.

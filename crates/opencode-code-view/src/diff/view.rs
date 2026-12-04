@@ -453,7 +453,7 @@ impl<S: 'static> Inner<S> {
     fn row(&self, s: &S, i: usize) -> El {
         let st = (self.d.get)(s);
         let Some(&r) = st.rows.get(i) else {
-            return el();
+            return el().h(0.0);
         };
         let mut key_buf = [0u8; 32];
         let key = st.row_key(r).fmt_into(&mut key_buf);
