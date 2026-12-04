@@ -1,3 +1,5 @@
+mod promotion;
+use opencode_kit::model::Message;
 use rune::Tx;
 use serde_json::Value;
 
@@ -257,7 +259,7 @@ impl App {
 
     /// How wide the docked sidebar is: none for top tabs, or while it's closed.
     pub(crate) fn sidebar_shown_w(&self) -> f32 {
-        if *self.sidebar_open && self.shows_sidebar() { crate::view::sidebar::effective_w(self) } else { 0.0 }
+        if *self.sidebar_open && self.shows_sidebar() { *self.sidebar_w } else { 0.0 }
     }
 
     /// The open draft's folder, where its session will start; off a draft, the folder last picked.
@@ -403,34 +405,6 @@ impl App {
         tx.settle();
     }
 
-    /// The draft the open page shows becomes session `id`'s tab, in its place (Desktop's
-    /// `prepareSession`). The draft's id, or None when no draft is open.
-    pub(crate) fn promote_draft(&mut self, id: &str, directory: &str) -> Option<String> {
-        let Route::Draft(draft) = (*self.route).clone() else { return None };
-        let idx = self.tabs.iter().position(|t| t.id == draft)?;
-        if self.tab_layout() == crate::layout_state::TabLayout::Inbox {
-            // Inbox keeps no session tabs; drop the draft slot once its session starts (`opencode#66496`).
-            self.tabs.remove(idx);
-        } else {
-            self.tabs[idx] = Tab::session(id, "", directory);
-        }
-        self.forget_draft_history(&draft);
-        self.save_tabs();
-        Some(draft)
-    }
-
-    /// A start failed: session `id`'s tab turns back into draft `draft` in its place (the
-    /// promotion's rollback), or comes back at the end while its page is still showing.
-    pub(crate) fn demote_session(&mut self, id: &str, draft: &str, directory: &str) {
-        let back = Tab::draft(draft, directory);
-        match self.tabs.iter_mut().find(|t| t.id == id) {
-            Some(tab) => *tab = back,
-            None if self.route == Route::here(id.to_owned()) => self.tabs.push(back),
-            None => return,
-        }
-        self.save_tabs();
-    }
-
     /// Closes tab `key` (`tab_at`).
     pub fn close_tab(&mut self, key: &str, tx: &mut Tx) {
         tx.instant();
@@ -542,7 +516,7 @@ impl App {
     /// `TabInfo.prompted`). One whose messages never loaded counts when the server has it.
     fn prompted(&self, id: &str) -> bool {
         match self.transcripts.get(id) {
-            Some(t) => t.has_user_message(),
+            Some(t) => t.messages.iter().any(|m| matches!(m, Message::User { .. })),
             None => self.session(id).is_some(),
         }
     }

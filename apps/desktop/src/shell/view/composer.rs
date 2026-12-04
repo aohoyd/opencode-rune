@@ -20,9 +20,9 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
         ),
         _ => (None, false),
     };
-    // Native harness children remain resumable conversations.
+    // Children created through Rune’s delegation tools keep their composer.
     #[cfg(not(target_arch = "wasm32"))]
-    let is_child = is_child && !matches!(&*s.route, Route::Session { id, .. } if crate::session::agents::owns(s, id));
+    let is_child = is_child && !matches!(&*s.route, Route::Session { id, .. } if crate::session::agents::owns(s, id) && !crate::session::agents::subagents::projected(id));
     // Native desktop never uses the touch composer dock (`packages/app/src/composer/editor/editor.tsx:121-124`).
     let touch = cfg!(target_arch = "wasm32") && session_view::style::touch_controls();
     let touch_server_ver = touch.then(|| (crate::servers::runtime::version(), crate::servers::health::version()));

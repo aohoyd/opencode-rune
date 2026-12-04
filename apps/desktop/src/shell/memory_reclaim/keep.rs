@@ -34,11 +34,13 @@ impl<'a> ServerKeep<'a> {
     ) -> Self {
         let route_id = match route { Route::Session { server, id } if server == srv => Some(id.as_str()), _ => None };
         let open_id = opening.and_then(|o| match &o.from { Route::Session { server, id } if server == srv => Some(id.as_str()), _ => None });
-        let shown = tabs.iter().filter(|t| !t.is_draft() && t.server == *srv).map(|t| t.id.as_str())
+        let shown: HashSet<&str> = tabs.iter().filter(|t| !t.is_draft() && t.server == *srv).map(|t| t.id.as_str())
             .chain(route_id).chain(open_id)
             .chain(running.iter().map(String::as_str))
             .chain(other_shown.iter().map(String::as_str))
             .collect();
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown = shown.iter().copied().chain(shown.iter().filter_map(|id| crate::session::agents::subagents::journal(id))).collect();
         Self { shown, starts, sessions_tracked, sessions: Tracked::untracked(sessions_tracked), catalog, parents: OnceCell::new() }
     }
 

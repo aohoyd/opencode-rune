@@ -314,6 +314,10 @@ impl session_view::TimelineHost for App {
         true
     }
     fn resolve_subagent<'a>(&'a self, parent: &str, session: Option<&'a str>, title: &str) -> Option<&'a str> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::managed(parent) {
+            return session;
+        }
         subagents::child_of(self, parent, session, title)
     }
     fn subagent_run(&self, parent: &str, call: &str, child: Option<&str>, status: &opencode_kit::model::ToolStatus) -> agent_rows::Run {

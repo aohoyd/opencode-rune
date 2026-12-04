@@ -595,6 +595,13 @@ pub(crate) fn on_tab_closed(s: &mut App, server: &ServerKey, id: &str, was_shown
                 || s.queue.starts.has(sid)
                 || other_shown.iter().any(|r| r == sid)
         };
+        // The parent journal rebuilds its native child transcripts as one cache entry.
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::session::agents::subagents::journal(&id).is_some_and(|parent| s.transcripts.contains_key(parent))
+            || s.transcripts.keys().any(|child| crate::session::agents::subagents::journal(child) == Some(id.as_str()) && kept_here(child))
+        {
+            return;
+        }
         if !kept_here(&id) {
             let subagents: Vec<String> = s.transcripts.keys()
                 .filter(|sid| *sid != &id && s.ancestors(sid).any(|a| a == id) && !s.ancestors(sid).any(&kept_here))
