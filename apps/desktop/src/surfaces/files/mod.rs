@@ -3,6 +3,8 @@
 pub use opencode_feature_files::*;
 
 pub(crate) mod reply;
+#[cfg(not(target_arch = "wasm32"))]
+mod local_watch;
 mod link_tip_stories;
 mod markdown_stories;
 mod stories;
@@ -779,6 +781,8 @@ impl Feature<App> for FilesFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&FILES);
+        #[cfg(not(target_arch = "wasm32"))]
+        local_watch::register(builder);
         builder.add_setup("files.waker", |s, w| s.kernel.slots.get_mut(&FILES).set_waker(w));
         // Precaution: reads `active_session_id()`, which `jobs.poll` closures may mutate.
         builder

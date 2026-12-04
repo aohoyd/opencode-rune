@@ -3177,6 +3177,7 @@ dependencies = [
  "libc",
  "mimalloc",
  "net-trust",
+ "notify",
  "opencode-code-view",
  "opencode-feature-annotations",
  "opencode-feature-composer-input",
