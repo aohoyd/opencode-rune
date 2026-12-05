@@ -149,7 +149,14 @@ pub(crate) fn active(s: &App) -> bool {
 
 /// Whether the free limit panel stands in place of the session composer (`region.tsx:613-620`).
 pub(crate) fn replaces_composer(s: &App) -> bool {
-    matches!(*s.route, Route::Session { .. }) && !s.dock_shown() && active(s)
+    let Route::Session { id, .. } = &*s.route else { return false };
+    // Official free-limit-panel.tsx guards OpenCode sends. The fork's native sessions
+    // send through their own harness and never consume OpenCode Zen quota.
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::session::agents::owns(s, id) { return false; }
+    #[cfg(target_arch = "wasm32")]
+    let _ = id;
+    !s.dock_shown() && active(s)
 }
 
 /// Hydrates persisted free-limit state once storage is ready and wakes once when an active limit
