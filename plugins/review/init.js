@@ -22,6 +22,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Workspace = ctx.GetService("Workspace");
     const env = {
         I18n,
+        Sessions,
         Diff: ctx.GetService("Diff"),
         Layout,
         Menu: ctx.GetService("Menu"),
@@ -55,7 +56,7 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     function count(sid) {
-        return panel.doc(env, sid).Totals().files;
+        return requests.count(sid) ?? panel.doc(env, sid).Totals().files;
     }
 
     // Opens the review tab, the side region with it, unless the session has no project (`show`).
@@ -85,14 +86,34 @@ module.exports = plugin.defineWindow((ctx) => {
         mobile: { title: I18n.T("mobile.title", { count: 0 }), order: 10, kind: "tab" },
         onClose(props) { requests.release(props.sessionId); },
         render(view, props) {
-            const request = requests.render(view, props);
-            if (request) return request;
-            if (props.placement === "mobile") {
+            const source = requests.source(view, props);
+            if (!source && props.sessionId === "board") return requests.emptyBoard(props.placement);
+            if (!source && props.placement === "mobile") {
                 return panel.mobile(env, view, props);
             }
-            return panel.wide(env, view, props);
+            return panel.wide(source || env, view, props);
         },
     });
+
+    const comments = ctx.GetService("Comments");
+    const drawers = new Map();
+    const drawer = require("./ext_comments");
+    env.localFooter = (sid, doc) => {
+        const notes = Sessions.Routed()?.id === sid ? comments.List() : [];
+        const ui = require("@opencode/ui");
+        if (!notes.length) return ui.col({}, []);
+        const state = drawers.get(sid) || drawer.collapsed;
+        const rows = [ui.divider({ color: "border-base" }), drawer.disclosure(notes.length, state.kind === "expanded", () => {
+            drawers.set(sid, drawer.stepDrawer(state, { kind: "toggle" }));
+            reviewHandle.Refresh();
+        })];
+        if (state.kind === "expanded") rows.push(ui.col({ maxH: 180, scrollY: true }, notes.map((note) =>
+            drawer.commentRow(note.id, note.file + ":" + note.startLine + " · " + note.comment, () => {
+                    doc.Focus(note.file);
+                    comments.SetFocused(note.id);
+                }))));
+        return ui.col({ w: "full", px: 8 }, rows);
+    };
 
     requests.bind(reviewHandle);
 

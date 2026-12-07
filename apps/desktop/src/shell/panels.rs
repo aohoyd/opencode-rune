@@ -78,12 +78,27 @@ impl PanelsHost for App {
         App::sidebar_shown_w(self)
     }
 
+    fn sidebar_resizing(&self) -> bool {
+        let dragging = matches!(
+            rune::Tracked::untracked(&self.gestures.sidebar_drag),
+            crate::view::sidebar::Resize::Dragging(_)
+        );
+        if dragging {
+            let _ = &*self.gestures.sidebar_drag;
+        }
+        dragging
+    }
+
+    fn needs_drag_bucket_commits(&self, pane: SessionPane) -> bool {
+        crate::plugin_host::ui::panels::needs_drag_bucket_commits(self, pane)
+    }
+
     fn dock_placement(&self) -> DockPlacement {
         self.settings.terminal_placement
     }
 
     fn shared_side_panel(&self) -> bool {
-        self.settings.shared_side_panel
+        self.settings.shared_side_panel && !matches!(*self.route, Route::PullRequests { .. })
     }
 
     fn panel_chrome(&self) -> PanelChrome {
@@ -253,48 +268,24 @@ impl PanelsHost for App {
     }
 
     fn panel_providers(&self) -> Vec<PanelRegistration> {
-        let mut providers = crate::plugin_host::panels::providers(self);
-        providers.push(PanelRegistration::new(plan_review::PLUGIN, 11, SessionPane::Side, true));
-        providers
+        plan_review::providers(self)
     }
-
     fn panel_list(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelTabDesc> {
         if ctx.plugin == plan_review::PLUGIN { return plan_review::list(self, ctx.session_id) }
         crate::plugin_host::panels::list(self, ctx)
     }
-
     fn panel_render(&self, p: &Pal, ctx: &PanelViewCtx<'_>) -> El {
         if ctx.plugin == plan_review::PLUGIN { return plan_review::render(self, p, ctx.session_id) }
         crate::plugin_host::panels::render(self, p, ctx)
     }
 
-    fn panel_is_wide(&self, plugin: &str) -> bool {
-        crate::plugin_host::panels::wide(self, plugin)
-    }
-
-    fn panel_launchers(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelLauncherDesc> {
-        crate::plugin_host::panels::launchers(self, ctx)
-    }
-
-    fn open_panel_entry(&mut self, plugin: &str, id: &str, pane: SessionPane, tx: &mut Tx) {
-        crate::plugin_host::panels::open_entry(self, plugin, id, pane, tx);
-    }
-
-    fn ensure_panel_plugin(&mut self, plugin: &str) {
-        crate::plugin_host::ensure_plugin_running(self, plugin);
-    }
-
-    fn hover_panel_entry(&mut self, plugin: &str, id: &str, tx: &mut Tx) {
-        crate::plugin_host::panels::hover_entry(self, plugin, id, tx);
-    }
-
-    fn panel_focused(&mut self, plugin: &str, session: &str, tab: &str, restored: bool) {
-        crate::plugin_host::panels::focused(self, plugin, session, tab, restored);
-    }
-
-    fn panel_closed(&mut self, plugin: &str, session: &str, tab: &str, tx: &mut Tx) {
-        crate::plugin_host::panels::closed(self, plugin, session, tab, tx);
-    }
+    fn panel_is_wide(&self, plugin: &str) -> bool { crate::plugin_host::panels::wide(self, plugin) }
+    fn panel_launchers(&self, ctx: &PanelSessionCtx<'_>) -> Vec<PanelLauncherDesc> { crate::plugin_host::panels::launchers(self, ctx) }
+    fn open_panel_entry(&mut self, plugin: &str, id: &str, pane: SessionPane, tx: &mut Tx) { crate::plugin_host::panels::open_entry(self, plugin, id, pane, tx); }
+    fn ensure_panel_plugin(&mut self, plugin: &str) { crate::plugin_host::ensure_plugin_running(self, plugin); }
+    fn hover_panel_entry(&mut self, plugin: &str, id: &str, tx: &mut Tx) { crate::plugin_host::panels::hover_entry(self, plugin, id, tx); }
+    fn panel_focused(&mut self, plugin: &str, session: &str, tab: &str, restored: bool) { crate::plugin_host::panels::focused(self, plugin, session, tab, restored); }
+    fn panel_closed(&mut self, plugin: &str, session: &str, tab: &str, tx: &mut Tx) { crate::plugin_host::panels::closed(self, plugin, session, tab, tx); }
 
     fn panel_closed_info(&self, plugin: &str, session: &str, tab: &PanelTabDesc) -> ClosedTabInfo {
         crate::plugin_host::panels::closed_info(self, plugin, session, tab)
@@ -401,7 +392,10 @@ impl App {
     /// that root, so a subagent's page shows its parent's tabs and a tab picked there is the
     /// parent's too (official `session-layout.ts` `panelKey`, opencode#65957).
     pub fn panel_session_id(&self) -> Option<&str> {
-        self.active_session_id().map(|id| self.panel_root(id))
+        match &*self.route {
+            Route::PullRequests { .. } => Some("board"),
+            _ => self.active_session_id().map(|id| self.panel_root(id)),
+        }
     }
 
     /// [`Self::panel_session_id`] for session `sid` of the server the window works against
@@ -447,8 +441,8 @@ impl App {
         bottom_stored_open(self)
     }
 
-    pub fn show_pane_tab(&mut self, tx: &mut Tx, show: impl FnOnce(&mut Self)) {
-        show_pane_tab(self, tx, show);
+    pub fn show_pane_tab<R>(&mut self, tx: &mut Tx, show: impl FnOnce(&mut Self) -> R) -> R {
+        show_pane_tab(self, tx, show)
     }
 
     pub fn session_side(&self, session_id: &str) -> Option<&SessionSideState> {

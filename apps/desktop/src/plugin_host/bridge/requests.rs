@@ -139,7 +139,7 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
             } else {
                 app.show_pane_tab(tx, run_open);
             }
-            if key == "review:changes" {
+            if key == "review:changes" && sid != "board" {
                 crate::plugin_host::native::diff::open_review(app, &sid);
             } else if key == crate::files::data::OPEN_TAB_KEY {
                 crate::plugin_host::native::files::on_open_picker(app, &sid, background);
@@ -199,7 +199,10 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
                 crate::shell::perf::apply_control(app, control, tx);
             }
         }
-        Request::ClosePanel { panel, instance } => {
+        Request::ClosePanel { panel, session, instance } => {
+            if session.as_deref().is_some_and(|sid| app.panel_session_id() != Some(app.panel_root(sid))) {
+                return;
+            }
             let Some(key) = validated_panel_key(app, plugin, &panel, instance.as_deref()) else { return };
             app.close_side_tab(&key, tx);
         }

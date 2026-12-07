@@ -16,7 +16,7 @@ use opencode_plugin_runtime::js::{
 };
 use opencode_plugin_spec as spec;
 use rune::{El, Tx, col};
-use rune_kit::diff::{DiffMode, FileDiff, FileStatus};
+use rune_kit::diff::{DiffMode, FileDiff, FileStatus, LineRef, Side};
 use rune_psychoscript::NodeArgs;
 
 use super::super::cx::{self, Dep, Request};
@@ -44,7 +44,7 @@ const MAX_LINES_PER_FILE: usize = 10_000;
 const MAX_BYTES_PER_CALL: usize = 2 * 1024 * 1024;
 const MAX_RETAINED_BYTES_PER_PLUGIN: usize = 16 * 1024 * 1024;
 
-type AppliedProps = (Option<DiffMode>, Option<ExpandMode>, Option<String>);
+type AppliedProps = (Option<DiffMode>, Option<ExpandMode>, Option<String>, Option<(LineRef, u64)>);
 
 pub struct CustomDiffEntry {
     pub plugin: String,
@@ -559,7 +559,11 @@ pub fn view(app: &App, a: &mut NodeArgs, id: u64, plugin: Option<&str>) -> Resul
     let mode_prop = a.string("mode").map(|m| if m == "unified" { DiffMode::Unified } else { DiffMode::Split });
     let expand_prop = a.get("expand").is_some().then(|| if a.flag("expand") { ExpandMode::Expand } else { ExpandMode::Collapse });
     let file_prop = a.string("file").map(str::to_owned);
-    let wanted: AppliedProps = (mode_prop, expand_prop, file_prop.clone());
+    let reveal = a.number("revealLine").filter(|line| *line >= 1.0).map(|line| {
+        let side = if a.string("revealSide") == Some("old") { Side::Old } else { Side::New };
+        (LineRef::new(side, line as u32), a.number("revealToken").unwrap_or_default() as u64)
+    });
+    let wanted: AppliedProps = (mode_prop, expand_prop, file_prop.clone(), reveal);
 
     let store = app.kernel.slots.get(&CUSTOM_DIFFS);
     let owned_in_entries = store.entries.get(&id).filter(|e| e.plugin == plugin);
@@ -603,10 +607,16 @@ pub fn view(app: &App, a: &mut NodeArgs, id: u64, plugin: Option<&str>) -> Resul
                         mutated = true;
                     }
                 } else if file_prop.is_none()
-                    && e.applied_props.as_ref().is_some_and(|(_, _, prev)| prev.is_some())
+                    && e.applied_props.as_ref().is_some_and(|(_, _, prev, _)| prev.is_some())
                 {
                     e.diffs.show_only(None);
                     mutated = true;
+                }
+                if let Some((at, _)) = reveal
+                    && e.applied_props.as_ref().is_none_or(|prev| prev.2 != wanted.2 || prev.3 != reveal)
+                    && let Some(file) = e.diffs.only()
+                {
+                    e.diffs.scroll_to_line(file, at, tx);
                 }
                 e.applied_props = Some(wanted);
                 if mutated {

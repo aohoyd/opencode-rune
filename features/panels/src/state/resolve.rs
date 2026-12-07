@@ -53,7 +53,7 @@ fn resolve_side_region_now(host: &dyn PanelsHost) -> Option<ResolvedRegion> {
     // The strip is the root's; its panels list and draw for the routed session, as Desktop's
     // `layout.tabs(panelKey)` beside `panelInput(view)` (`session-layout.ts`, `panels.tsx`).
     let session_id = host.panel_session_id()?.to_owned();
-    let view_session = host.active_session_id()?.to_owned();
+    let view_session = host.active_session_id().unwrap_or(&session_id).to_owned();
     // A subagent whose own record a launch hasn't read yet works where its root does.
     let directory = host.session_directory(&view_session).or_else(|| host.session_directory(&session_id)).unwrap_or_default().to_owned();
     let project_id = Some(host.session_project_id(&view_session)).filter(|p| !p.is_empty()).unwrap_or_else(|| host.session_project_id(&session_id));

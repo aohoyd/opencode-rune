@@ -71,7 +71,7 @@ pub enum Request {
     },
     SetPanelCompact { panel: String, compact: bool },
     PerfControl(rune_perf_monitor::Control),
-    ClosePanel { panel: String, instance: Option<String> },
+    ClosePanel { panel: String, session: Option<String>, instance: Option<String> },
     HidePanel { panel: String, session: Option<String>, instance: Option<String>, instant: bool },
     ResizeSide(f32),
     LayoutScroll { key: String, offset: f64 },

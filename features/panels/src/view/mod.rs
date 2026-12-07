@@ -113,7 +113,7 @@ pub fn side_region<H: PanelsHost + 'static>(
         host.side().laid_w.set(zoomed_w);
     }
     let laid_w = host.side().laid_w.get();
-    let on_session = host.active_session_id().is_some() && !host.settings_open();
+    let on_session = host.panel_session_id().is_some() && !host.settings_open();
     let col_open = on_session && side_open(host);
     let in_strip = toggle_in_strip(host);
     let shown = col_open || cx.layout_with("side-region", |r| r[2] > 0.5).unwrap_or(false);
@@ -522,7 +522,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal) -> Option<El> {
 /// leaves the side region `SIDE_PANE_MIN_W`; the side region takes the rest. A double press
 /// does nothing, as Desktop's handle ignores one.
 pub fn resize_handle<H: PanelsHost + 'static>(host: &H, _p: &Pal, zoomed_w: f32) -> Option<El> {
-    if host.active_session_id().is_none() || host.settings_open() || !side_open(host) || zoomed_w <= 0.0 {
+    if host.panel_session_id().is_none() || host.settings_open() || !side_open(host) || zoomed_w <= 0.0 {
         return None;
     }
     let exact_x = (zoomed_w - side_width(host, zoomed_w) - 16.0).max(0.0);

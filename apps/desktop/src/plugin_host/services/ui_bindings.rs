@@ -257,7 +257,7 @@ impl svc_bindings::layout::Service for LayoutHost {
         options: Option<spec::OpenPanelOptions>,
     ) -> JsResult<()> {
         let o = options.unwrap_or_default();
-        cx::ask(&self.0, Request::ClosePanel { panel: panel_id, instance: o.instance });
+        cx::ask(&self.0, Request::ClosePanel { panel: panel_id, session: o.session_id, instance: o.instance });
         Ok(())
     }
 
@@ -363,16 +363,6 @@ impl svc_bindings::layout::Service for LayoutHost {
 
     fn open_settings(&self, _ctx: &mut HostCtx<'_>, page_id: Option<String>) -> JsResult<()> {
         cx::ask(&self.0, Request::OpenSettings(page_id));
-        Ok(())
-    }
-
-    fn new_draft(
-        &self,
-        _ctx: &mut HostCtx<'_>,
-        directory: String,
-        prompt: Option<String>,
-    ) -> JsResult<()> {
-        cx::ask(&self.0, Request::NewDraft { directory, prompt: prompt.unwrap_or_default() });
         Ok(())
     }
 
@@ -594,6 +584,14 @@ pub(super) fn register_layout(
     half: spec::Half,
     plugin: Rc<str>,
 ) -> JsResult<()> {
+    let owner = plugin.clone();
+    method(ctx, obj, "NewDraft", move |ctx, args| {
+        let directory = arg_str(ctx, args, 0)?;
+        let prompt = super::arg_opt_str(ctx, args, 1)?.unwrap_or_default();
+        let review = super::arg_opt_decode(ctx, args, 2, "ReviewSnapshotSpec")?;
+        cx::ask(&owner, Request::NewDraft { directory, prompt, review });
+        Ok(Val::UNDEFINED)
+    });
     svc_bindings::layout::register(ctx, obj, half, Rc::new(LayoutHost(plugin)))?;
     // Handwritten opt-out (`rust: false`): `PanelSidebar.move` (`packages/plugin/src/gui/solid.ts`)
     // leniently delegates any string to `Side::parse`.

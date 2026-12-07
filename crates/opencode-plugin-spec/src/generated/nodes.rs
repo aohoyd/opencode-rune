@@ -339,6 +339,8 @@ pub static UI_DIFF_VIEW_PROPS: PropsSpec = PropsSpec::new("UiDiffViewProps", Som
     PropSpec::new("expand", PropType::Bool, false),
     PropSpec::new("file", PropType::String, false),
     PropSpec::new("revealLine", PropType::Integer, false),
+    PropSpec::new("revealToken", PropType::Integer, false),
+    PropSpec::new("revealSide", PropType::Enum("CommentSide"), false),
     PropSpec::new("list", PropType::Bool, false),
 ]);
 
