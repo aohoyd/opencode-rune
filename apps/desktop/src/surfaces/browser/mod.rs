@@ -45,9 +45,7 @@ mod scene;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod view;
 #[cfg(not(target_arch = "wasm32"))]
-pub use prompts::BrowserFeature;
-#[cfg(not(target_arch = "wasm32"))]
-pub use rpc::BrowserRpcFeature;
+pub use self::{prompts::BrowserFeature, rpc::BrowserRpcFeature};
 
 /// The browser plugin's id: its tabs key as `browser:<page id>`.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]

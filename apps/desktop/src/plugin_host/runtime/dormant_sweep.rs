@@ -515,6 +515,7 @@ fn shown_in_window(app: &App, i: usize, id: &str, record: &Record) -> bool {
         return true;
     }
     match rune::Tracked::untracked(&app.route) {
+        crate::Route::PullRequests { .. } => slots.iter().any(|e| slot_at(e) == Some("pull-requests.main")),
         crate::Route::Home | crate::Route::Automations => slots.iter().any(|e| slot_at(e) == Some("home.main")),
         crate::Route::Draft(_) => slots.iter().any(|e| slot_at(e) == Some("new-session.composer.after")),
         crate::Route::Session { id: session, .. } => {
@@ -601,7 +602,7 @@ pub(super) fn route_on_non_ready_server_cover(app: &App, id: &str, record: Optio
             .iter()
             .find(|t| t.id == *tab_id)
             .map(|t| t.server.as_str()),
-        crate::Route::Home | crate::Route::Automations => None,
+        crate::Route::Home | crate::Route::Automations | crate::Route::PullRequests { .. } => None,
     };
     let Some((owner, server_id)) = server_key.and_then(|k| k.split_once(':')) else {
         return false;

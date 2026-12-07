@@ -24,3 +24,17 @@ pub fn read(fetch: &dyn Fn(&str) -> Result<Value, WireError>, session: &str, id:
         Err(error) => Err(error),
     }
 }
+
+/// Each prompt's receipt in turn, stopping at the first the server can't answer.
+pub(super) fn read_receipts(fetch: &dyn Fn(&str) -> Result<serde_json::Value, WireError>, ask: Vec<(String, String)>) -> Vec<(String, Result<Receipt, WireError>)> {
+    let mut results = Vec::new();
+    for (session, id) in ask {
+        let result = read(fetch, &session, &id);
+        let unavailable = result.is_err();
+        results.push((id, result));
+        if unavailable {
+            break;
+        }
+    }
+    results
+}

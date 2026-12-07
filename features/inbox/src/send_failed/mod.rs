@@ -619,7 +619,7 @@ fn start_checks(host: &mut dyn SendFailedHost, again: bool) {
         let server = server.clone();
         check.phase = Check::Checking { again: false };
         check.receipts = rune::Latest::new(waker.clone());
-        check.receipts.request(ask, move |ask| read_receipts(&|path| server.read_media_refs(path), ask));
+        check.receipts.request(ask, move |ask| receipt::read_receipts(&|path| server.read_media_refs(path), ask));
     }
 }
 
@@ -786,18 +786,4 @@ pub fn edit_failed_send(host: &mut dyn SendFailedHost, id: &str) {
     }
     outbox::restore_draft(host, sent);
     host.composer_mut().focused = true;
-}
-
-/// Each prompt's receipt in turn, stopping at the first the server can't answer.
-fn read_receipts(fetch: &dyn Fn(&str) -> Result<serde_json::Value, WireError>, ask: Vec<(String, String)>) -> Vec<(String, Result<receipt::Receipt, WireError>)> {
-    let mut results = Vec::new();
-    for (session, id) in ask {
-        let result = receipt::read(fetch, &session, &id);
-        let unavailable = result.is_err();
-        results.push((id, result));
-        if unavailable {
-            break;
-        }
-    }
-    results
 }

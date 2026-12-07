@@ -5,8 +5,7 @@ mod poll;
 mod residency;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc::{self, Receiver, Sender}};
 
 use rune::{Ime, Key, KeyEvent, Waker};
 use serde_json::Value;

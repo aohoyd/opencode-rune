@@ -122,6 +122,7 @@ pub(crate) fn suggest_input(s: &mut App, tx: &mut Tx) -> bool {
         machine::Event::Input {
             context: None,
             context_open: None,
+            directory: None,
             command: Some(&query),
         },
         tx,

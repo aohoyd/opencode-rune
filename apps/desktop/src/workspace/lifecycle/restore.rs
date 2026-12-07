@@ -2,15 +2,11 @@
 
 pub use opencode_feature_restore::*;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::{collections::{BTreeMap, HashMap, HashSet}, hash::{DefaultHasher, Hash, Hasher}, sync::Arc};
 
 use opencode_kernel::{Feature, KernelBuilder, Slot};
-use opencode_kit::client::PathAttachment;
-use opencode_kit::model::{Attachment, PromptComment, Transcript};
+use opencode_kit::{client::PathAttachment, model::{Attachment, PromptComment, Transcript}, servers::{ServerKey, TabKey}};
 use opencode_servers::tabs::{ClosedTab, WindowDoc};
-use opencode_kit::servers::{ServerKey, TabKey};
 use opencode_storage::{FlushReason, Lookup, Storage};
 use opencode_runtime::composer_mode::Mode;
 use opencode_ui::scroller::Place;

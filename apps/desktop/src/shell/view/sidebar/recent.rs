@@ -11,9 +11,7 @@
 
 use std::collections::HashSet;
 use std::rc::Rc;
-
 use rune_kit::shell::{TabItem, TabItemStatus, TabOrientation, TabStrip};
-
 use super::recent_view::{self, GroupBy, RecentStatus, ViewGroup, ViewRow};
 use super::rows::{RECENT_ROW_GAP as ROW_GAP, RECENT_ROW_H as ROW_H, RECENT_TWO_LINE_H as TWO_LINE_H, RecentLine, section_title};
 use super::state::key;
@@ -50,33 +48,6 @@ fn sort_and_window(s: &App, sessions: &[SessionInfo], indices: &mut [usize], now
     let in_window = indices.iter().position(|&i| s.recent_page.time(&sessions[i]) < cutoff).unwrap_or(indices.len());
     let limit = in_window.min(VISIBLE) + s.project_state.recent.revealed;
     (limit, indices.len() > limit)
-}
-
-/// The pinned and recent sessions (`partitionRecentSessions`, `windowRecentSessions`), and
-/// whether Show more has more to show.
-pub(super) fn sessions(s: &App) -> (Vec<&SessionInfo>, Vec<&SessionInfo>) {
-    let here = crate::servers::runtime::active(s);
-    if crate::servers::registry::is_hidden(s, here) {
-        return (Vec::new(), Vec::new());
-    }
-    let st = &s.project_state.recent;
-    let shown = |i: &&SessionInfo| !preferences::hidden(here, &i.id);
-    let pinned: Vec<&SessionInfo> = st
-        .pins
-        .iter()
-        .filter_map(|k| super::state::split(k))
-        .filter(|(server, _)| *server == here.as_str())
-        .filter_map(|(_, id)| s.session(id))
-        .filter(|i| i.archived.is_none())
-        .filter(shown)
-        .collect();
-    let recent: Vec<&SessionInfo> = s
-        .sessions
-        .iter()
-        .filter(|i| i.parent.is_none() && i.archived.is_none() && !crate::view::is_automation(&i.title) && !pinned.iter().any(|p| p.id == i.id))
-        .filter(shown)
-        .collect();
-    (pinned, recent)
 }
 
 fn partition(s: &App) -> (Vec<&SessionInfo>, Vec<&SessionInfo>, bool) {
@@ -182,7 +153,7 @@ pub(crate) static HOVERED_HEADER: opencode_kernel::Slot<Option<String>> = openco
 /// (Drafts -> PinnedArea -> Recent groups), shared between `recent_consolidated()` and `App::nav_order()`.
 fn consolidated_uids_from(s: &App, drafts: &[&crate::tabs::Tab], groups: &[ViewGroup<&SessionInfo>]) -> Vec<String> {
     let here = crate::servers::runtime::active(s);
-    let view = recent_view::current(s);
+    let view = recent_view::effective(s);
     let mut out: Vec<String> = drafts.iter().map(|t| t.uid()).collect();
     for uid in crate::tabs::pins::visible_uids(s) {
         if !out.contains(&uid) {
@@ -190,7 +161,7 @@ fn consolidated_uids_from(s: &App, drafts: &[&crate::tabs::Tab], groups: &[ViewG
         }
     }
     for g in groups {
-        for ses in shown_rows(s, view, g) {
+        for ses in shown_rows(s, &view, g) {
             let uid = crate::tabs::session_uid(here, &ses.id);
             if !out.contains(&uid) {
                 out.push(uid);
@@ -222,7 +193,7 @@ fn consolidated_groups(s: &App) -> (Vec<ViewGroup<&SessionInfo>>, bool) {
     if crate::servers::registry::is_hidden(s, here) {
         return (Vec::new(), false);
     }
-    let view = recent_view::current(s);
+    let view = recent_view::effective(s);
     let stamp = stamp_key(s);
     let pins_on = s.settings.navigation_prototype() || s.settings.new_navigation_enabled();
     let pins = pins_on.then(|| {
@@ -275,7 +246,7 @@ fn consolidated_groups(s: &App) -> (Vec<ViewGroup<&SessionInfo>>, bool) {
             }
         })
         .collect();
-    (recent_view::build_groups(rows, view, s.now_minute_ms(), &servers), more)
+    (recent_view::build_groups(rows, &view, s.now_minute_ms(), &servers), more)
 }
 
 fn is_selected_session(s: &App, id: &str) -> bool {
@@ -316,7 +287,7 @@ fn hidden_group_mark(s: &App, view: &recent_view::RecentView, group: &ViewGroup<
 /// `RecentViewMenu`).
 pub(crate) fn recent_consolidated(s: &App, p: &Pal) -> El {
     let drafts = draft_tabs(s);
-    let view = recent_view::current(s);
+    let view = recent_view::effective(s);
     let (groups, more) = consolidated_groups(s);
     let nav_order = consolidated_uids_from(s, &drafts, &groups);
     let pinned_el = super::pinned_area::vertical_with_nav(s, p, false, &nav_order);
@@ -334,11 +305,11 @@ pub(crate) fn recent_consolidated(s: &App, p: &Pal) -> El {
         let here = crate::servers::runtime::active(s).clone();
         let mut lines = Vec::new();
         for g in &groups {
-            let rows = shown_rows(s, view, g);
+            let rows = shown_rows(s, &view, g);
             let collapsible = view.group_by != GroupBy::None;
             let collapsed = view.is_collapsed(&g.key);
             let count = (view.metadata && collapsible).then_some(g.rows.len());
-            let mark = hidden_group_mark(s, view, g);
+            let mark = hidden_group_mark(s, &view, g);
             lines.push(RecentLine::Header {
                 key: g.key.clone(),
                 data: GroupHeader { label: g.label.clone(), count, collapsible, collapsed, mark },
@@ -538,6 +509,7 @@ fn session_row(
         mark: status(s, id, muted),
         subtitle,
         editor: crate::session_menu_view::field(s, p, &target, UI_MED),
+        dragging: crate::view::tab_strip::is_dragging_tab(s, here, id, false),
         hide_avatar: hide_avatars,
         show_hints: crate::tab_hints::shown(s),
     };
@@ -575,9 +547,12 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         if let Some(field) = field {
             item = item.editor(field);
         }
+        let busy = editing || s.gestures.tab_drag.dragging() == Some(index) || crate::view::tab_strip::is_dragging_tab(s, &here, &info.id, false);
+        let dim_hint = show_hints && shortcut.is_none() && !busy;
         let (id, server, count) = (info.id.clone(), here.clone(), sessions.len());
         item.decorate(move |slot, _| {
             let slot = if muted { super::pins::marked_slot(slot, super::pins::muted_mark(p), raw_mark) } else { slot };
+            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             let slot = match label {
                 Some(label) => label.decorate(slot, p, muted, editing, archive.is_some()),
                 None => slot,
@@ -769,8 +744,15 @@ fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bo
                 item = item.subtitle(name);
             }
         }
+        let target = Target::on(&tab.server, &tab.id, Spot::Row);
+        let renaming = match crate::session_menu_view::field(s, p, &target, UI_MED) {
+            Some(field) => { item = item.editor(field); true }
+            None => crate::view::tab_strip::is_renaming_tab(s, &tab.server, &tab.id, true),
+        };
+        let dim_hint = show_hints && shortcut.is_none() && !renaming && !crate::view::tab_strip::is_dragging_tab(s, &tab.server, &tab.id, true);
         let menu_uid = uid;
         item.decorate(move |slot, _| {
+            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             slot.on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
                 open_draft_menu(s, &menu_uid, press, tx)
             })

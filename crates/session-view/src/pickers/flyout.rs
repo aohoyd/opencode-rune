@@ -59,7 +59,7 @@ pub fn active_option_key<S: PickerHost>(s: &S) -> Option<String> {
     let variants = s.picker_variants(flyout)?;
     Some(match i {
         0 => "effort-default".to_owned(),
-        i => variants.get(i - 1).map_or_else(|| "effort-favorite".into(), |v| format!("effort-{v}")),
+        i => variants.iter().filter(|v| !is_default_effort(v)).nth(i - 1).map_or_else(|| "effort-favorite".into(), |v| format!("effort-{v}")),
     })
 }
 

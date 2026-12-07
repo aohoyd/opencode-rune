@@ -7818,7 +7818,7 @@ interface SlotProps {
      */
     projects?: BoardProject[];
     /**
-     * Available page height.
+     * Available height in points for the Pull requests page and window slots.
      * @since 1.16
      */
     height?: number;
@@ -7836,15 +7836,10 @@ interface SlotProps {
     pane?: string;
     /** New tab, Pull requests, `window.bottom`, and `window.right` slots: the available width in points. */
     width?: number;
-    /**
-     * `window.bottom` and `window.right` slots: the available height in points.
-     * @since 1.17
-     */
-    height?: number;
     /** New tab slots: incremented when the user explicitly asked for this New tab, so its first field takes focus once. On the Pull requests page it identifies the current visit. */
     focusToken?: number;
     /**
-     * The active server key for Home, draft, sidebar, and overlay slots. The Pull requests page receives the server key captured when it opened.
+     * Home, draft, sidebar, and overlay slots: the active server key. The Pull requests page receives the server key captured when it opened.
      * @since 1.14
      */
     server?: string;

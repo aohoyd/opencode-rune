@@ -13,7 +13,6 @@ mod row;
 mod story;
 
 /// A status's mark in a side row's slot, shared by every sidebar row.
-pub(super) use row::status_mark;
 
 use super::*;
 pub(super) use row::status_mark;

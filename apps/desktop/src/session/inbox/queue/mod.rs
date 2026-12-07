@@ -173,7 +173,8 @@ impl QueueHost for App {
     }
 
     fn composer_holds_session(&self, session: &str) -> bool {
-        crate::restore::composer_holds(self, session)
+        let server = crate::servers::runtime::active(self).clone();
+        self.composer_holds(&opencode_kit::servers::TabKey::session(server, session).composer_key())
     }
 
     fn set_parked_draft(&mut self, session: &str, draft: machine::Draft) {
@@ -193,17 +194,6 @@ impl QueueHost for App {
                 draft.quotes,
             );
             self.park_draft(key, draft.entry.text, parked);
-        }
-    }
-
-    fn merge_parked_draft(&mut self, session: &str, text: String, files: Vec<Attachment>, paths: Vec<PathAttachment>) {
-        if let Some(key) = crate::restore::draft_key(&Route::here(session.into())) {
-            let r = self.kernel.slots.get_mut(&crate::restore::RESTORE);
-            let draft = r.drafts.entry(key.clone()).or_default();
-            *draft = machine::merged_text(draft, &text);
-            let parked = r.parked.entry(key).or_default();
-            parked.files.extend(files);
-            parked.paths.extend(paths);
         }
     }
 

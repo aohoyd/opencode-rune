@@ -24,8 +24,7 @@ use std::time::Duration;
 
 use opencode_kit::client::{DEFAULT_SERVER, Server};
 use opencode_kit::client_mcp::{
-    ClientMcp, ClientMcpOptions, McpCall, McpResult, RECONNECT_MAX, RECONNECT_MIN,
-    UNSUPPORTED_RETRY,
+    ClientMcp, ClientMcpOptions, McpCall, McpResult, RECONNECT_MAX, RECONNECT_MIN, UNSUPPORTED_RETRY,
 };
 use opencode_kit::model::SessionInfo;
 use opencode_kit::path;
@@ -338,7 +337,7 @@ impl RuneMcpHub {
             }
             let want_suppressed = suppress_for(&k.0);
             if retool || *was_suppressed != want_suppressed {
-                if conn.set_tools(if want_suppressed { catalog.get(true) } else { ext_local::with_local_tools(catalog.get(false)) }) {
+                if conn.set_tools(catalog.get(want_suppressed)) {
                     *was_suppressed = want_suppressed;
                 } else {
                     stale.push(k.clone());
@@ -375,7 +374,7 @@ impl RuneMcpHub {
             };
 
             let suppress = suppress_for(&key.0);
-            let mut opts = ClientMcpOptions::new(MCP_NAME, dir, if suppress { catalog.get(true) } else { ext_local::with_local_tools(catalog.get(false)) }).with_instructions(MCP_INSTRUCTIONS);
+            let mut opts = ClientMcpOptions::new(MCP_NAME, dir, catalog.get(suppress)).with_instructions(MCP_INSTRUCTIONS);
             let fast_local = srv.is_local() && inner.reconnect_min == RECONNECT_MIN && inner.reconnect_max == RECONNECT_MAX;
             opts.reconnect_min = if fast_local { Duration::from_millis(150) } else { inner.reconnect_min };
             opts.reconnect_max = if fast_local { Duration::from_secs(2) } else { inner.reconnect_max };

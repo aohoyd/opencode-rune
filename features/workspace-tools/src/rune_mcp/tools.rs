@@ -55,13 +55,10 @@ pub(super) struct LazyCatalog {
 
 impl LazyCatalog {
     pub(super) fn get(&mut self, suppress_browser: bool) -> Vec<McpTool> {
-        let all = self.all.get_or_insert_with(catalog);
         if suppress_browser {
-            self.filtered
-                .get_or_insert_with(|| all.iter().filter(|t| !super::is_browser_tool(&t.name)).cloned().collect())
-                .clone()
+            self.filtered.get_or_insert_with(|| catalog().into_iter().filter(|t| !super::is_browser_tool(&t.name)).collect()).clone()
         } else {
-            all.clone()
+            self.all.get_or_insert_with(|| super::ext_local::with_local_tools(catalog())).clone()
         }
     }
 }

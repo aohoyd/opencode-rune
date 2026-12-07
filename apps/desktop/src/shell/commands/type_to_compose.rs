@@ -252,7 +252,7 @@ impl App {
             crate::Route::Session { id, .. } => {
                 crate::session_state::view(self, id) == crate::session_state::View::Session
             }
-            crate::Route::Home | crate::Route::Automations => false,
+            crate::Route::Home | crate::Route::Automations | crate::Route::PullRequests { .. } => false,
         }
     }
 

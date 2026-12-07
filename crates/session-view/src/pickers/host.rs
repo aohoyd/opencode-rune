@@ -69,7 +69,7 @@ pub trait PickerHost: ComposerHost {
 
     fn picker_extra_variants(&self, _key: &str) -> Option<Vec<String>> { None }
     fn picker_variants(&self, key: &str) -> Option<std::borrow::Cow<'_, [String]>> {
-        self.pickers().models.iter().find(|m| m.key == key)
+        self.pickers().catalog.models.iter().find(|m| m.key == key)
             .map(|m| std::borrow::Cow::Borrowed(m.variants.as_slice()))
             .or_else(|| self.picker_extra_variants(key).map(std::borrow::Cow::Owned))
     }
@@ -220,7 +220,7 @@ pub trait PickerHost: ComposerHost {
         let pk = self.pickers();
         self.picker_variants(key).filter(|v| !v.is_empty())?;
         let s = self.selection();
-        let current = pk.catalog.models.iter().find(|m| m.key.as_ref() == key).is_some_and(|m| s.model.id == m.id && s.model.provider == m.provider);
+        let current = s.model.key() == key;
         let effort = pk.staged.get(key).cloned()
             .or_else(|| current.then(|| s.model.variant.clone()))
             // Any other model's is the one it would inherit (`select-dialog.tsx` `variant`).
@@ -234,7 +234,7 @@ pub trait PickerHost: ComposerHost {
     fn step_effort(&mut self, key: &str, step: i64) -> bool {
         let Some(now) = self.model_effort(key) else { return false };
         let Some(variants) = self.picker_variants(key) else { return false };
-        let options: Vec<String> = std::iter::once(String::new()).chain(variants.iter().cloned()).collect();
+        let options: Vec<String> = std::iter::once(String::new()).chain(variants.iter().filter(|v| !opencode_kit::model::is_default_effort(v)).cloned()).collect();
         let at = options.iter().position(|v| *v == now);
         let next = options[cycle(options.len(), at, step)].clone();
         self.pickers_mut().stage_effort(key, &next);
@@ -711,7 +711,8 @@ fn flyout_key<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(index) = s.pickers().hover.option() else { return false };
     let Some(id) = s.pickers().hover.flyout_model().map(str::to_owned) else { return false };
     let Some(variants) = s.picker_variants(&id) else { return false };
-    let count = variants.len() + 2;
+    let efforts = variants.iter().filter(|v| !opencode_kit::model::is_default_effort(v));
+    let count = efforts.clone().count() + 2;
     let backward = if opencode_i18n::direction() == opencode_i18n::Direction::Ltr { Key::Left } else { Key::Right };
     let option = match &ev.key {
         Key::Down => Some((index + 1) % count),
@@ -720,7 +721,7 @@ fn flyout_key<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             if index == count - 1 { s.toggle_favorite(&id, false); s.model_flyout_dismissed(tx); }
             else {
-                let effort = index.checked_sub(1).and_then(|i| variants.get(i)).cloned().unwrap_or_default();
+                let effort = index.checked_sub(1).and_then(|i| efforts.clone().nth(i)).cloned().unwrap_or_default();
                 s.choose_effort(&id, &effort, tx);
             }
             return true;
