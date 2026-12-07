@@ -726,8 +726,8 @@ pub(super) fn spawn_workers(server: &Server, inbox_tx: &Sender<Incoming>, wake: 
                             };
                             send(Incoming::Pending { session, directory, epoch, permissions, forms })
                         }
-                        Request::Worktrees { project, root } => match server.get(&format!("/api/worktree?projectID={}", encode_component(&project))) {
-                            Ok(v) => send(Incoming::Worktrees { project, directories: model::parse_worktrees(&v, &root), managed: model::parse_managed_worktrees(&v, &root) }),
+                        Request::Worktrees { project, root } => match server.worktree_inventory(&project, &root, false) {
+                            Ok(v) => send(Incoming::Worktrees { project, directories: v.directories, managed: v.managed }),
                             Err(e) => send(Incoming::Failed(e)),
                         },
                         Request::Branches { directory, search } => {

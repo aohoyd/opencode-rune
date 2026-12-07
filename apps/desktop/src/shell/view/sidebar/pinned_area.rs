@@ -166,6 +166,7 @@ pub(crate) fn horizontal(s: &App, p: &Pal) -> Option<El> {
 }
 
 struct SessionDisplay<'a> {
+    tab: Option<&'a crate::tabs::Tab>,
     title: String,
     project: Option<&'a model::Project>,
     status: Option<TabItemStatus>,
@@ -197,7 +198,7 @@ fn resolve_session<'a>(s: &'a App, r: &PinRef, nav_order: &[String]) -> SessionD
     let muted = preferences::muted(&r.server, &r.session_id);
     let active = pins::is_current(s, r);
     let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&r.server, &r.session_id, u)).map(|i| i + 1);
-    SessionDisplay { title, project, status, muted, active, shortcut }
+    SessionDisplay { tab, title, project, status, muted, active, shortcut }
 }
 
 fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hints: bool) -> El {
@@ -243,7 +244,8 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
         .closable_tab(move |s: &mut App, tx: &mut Tx| pins::close(s, &pin_close, tx))
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| open_pin_menu(s, &pin_ctx, press, tx))
         .child(el().size(16.0, 16.0).center().child(avatar))
-        .child(title_el);
+        .child(title_el)
+        .children(d.tab.and_then(|t| crate::view::tab_strip::checkout_row(s, p, t, crate::view::tab_strip::face(s,t).dir)));
     if d.muted {
         item = item.description(super::pins::muted_description(d.status));
     }
@@ -280,7 +282,7 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_h
         .key(format!("pin-h-{}", r.key()))
         .role("tab")
         .label(d.title.clone())
-        .help(d.title)
+        .help(d.tab.and_then(|t| crate::view::tab_strip::checkout_help(s, t, crate::view::tab_strip::face(s,t).dir, &d.title)).unwrap_or(d.title))
         .focus_selected(d.active)
         .size(28.0, 28.0)
         .center()

@@ -185,6 +185,7 @@ fn build_pill(
         .children(super::look::tick(s, p, picked && !active))
         .child(el().size(16.0, 16.0).center().a11y_hidden().child(avatar))
         .child(title)
+        .children((!preview_only && !is_editing).then(|| crate::view::tab_strip::checkout_row(s, p, t, face.dir)).flatten().map(|row| row.mr(44.0)))
         .children(tail)
         .children(archive.map(|b| b.pin(None, Some(4.0), Some(25.0), None)));
     pill = if lifted {

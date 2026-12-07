@@ -215,16 +215,9 @@ impl App {
             return;
         }
         self.job(move |srv| {
-            let body = serde_json::json!({ "projectID": pid });
-            let listed = if srv.write("POST", "/api/worktree/refresh", Some(body)).is_ok() {
-                srv.get(&format!("/api/worktree?projectID={}", crate::switcher::encode(&pid)))
-                    .ok()
-                    .map(|v| (opencode_kit::model::parse_worktrees(&v, &root), opencode_kit::model::parse_managed_worktrees(&v, &root)))
-            } else {
-                None
-            };
+            let listed = srv.worktree_inventory(&pid, &root, true);
             Box::new(move |s: &mut App, _tx: &mut Tx| {
-                if let Some((directories, managed)) = listed {
+                if let Ok(opencode_kit::client::worktrees::Inventory { directories, managed }) = listed {
                     crate::servers::runtime::with_server(s, &key, |s| {
                         s.worktrees_listed(pid, directories, managed);
                     });

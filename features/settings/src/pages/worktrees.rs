@@ -572,6 +572,14 @@ pub(crate) fn inspect_on_server(
     active: Option<&str>,
     linked: bool,
 ) -> Option<Inspection> {
+    if let Some(result) = srv.local_worktrees().and_then(|provider| provider.inspect(project_worktree, directory)) {
+        return Some(Inspection {
+            active: active.is_some_and(|a| contains(directory, a)),
+            linked,
+            dirty: result.as_ref().copied().unwrap_or(false),
+            unchecked: result.is_err(),
+        });
+    }
     let loc = format!("location%5Bdirectory%5D={}", percent_encode(directory));
     let listed = |v: Value| v.get("data").unwrap_or(&v).as_array().is_some_and(|a| !a.is_empty());
     let working = listed(srv.get(&format!("/api/vcs/status?{loc}")).ok()?);

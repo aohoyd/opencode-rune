@@ -185,12 +185,43 @@ fn strip(s: &App, p: &Pal, key: &str, orientation: TabOrientation, viewport: Opt
     strip.build(&crate::palette::kit(p))
 }
 
+fn checkout(s: &App, t: &crate::tabs::Tab, dir: &str) -> Option<(String, Option<crate::session::inbox::branches::change_request::Request>)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if !t.is_draft() && crate::session::agents::checkout_tabs::local_tab(s, &t.server) {
+        let watches = s.kernel.slots.get(&crate::session::inbox::branches::requests::WATCHES).borrow();
+        return Some((watches.label(dir)?.to_owned(), watches.request(dir).cloned()));
+    }
+    let _ = (s, t, dir);
+    None
+}
+
+/// Inline checkout for navigation layouts that build their own tab rows.
+pub(crate) fn checkout_row(s: &App, p: &Pal, t: &crate::tabs::Tab, dir: &str) -> Option<El> {
+    let (label, request) = checkout(s, t, dir)?;
+    Some(row().key("tab-checkout").shrink().min_w(0.0).center_y().gap(3.0)
+        .child(text(label.clone()).key("tab-label-text").help(label).font(TAB_LABEL_FONT)
+            .color(p.faint).shrink().min_w(0.0).max_w(100.0).truncate())
+        .children(request.map(|r| super::sidebar::project_panel::badge::view(p, r))))
+}
+
+pub(crate) fn checkout_help(s: &App, t: &crate::tabs::Tab, dir: &str, title: &str) -> Option<String> {
+    let (branch, review) = checkout(s, t, dir)?;
+    Some(checkout_title(title, &branch, review.as_ref()))
+}
+
+fn checkout_title(title: &str, branch: &str, review: Option<&crate::session::inbox::branches::change_request::Request>) -> String {
+    match review {
+        Some(r) => format!("{title} · {branch} · {}{}", if r.gitlab { "!" } else { "#" }, r.number),
+        None => format!("{title} · {branch}"),
+    }
+}
+
 /// Faint trailing label overlay on a vertical tab, matching `tab-nav.tsx:585-594,858-867`
 /// (`me-7 max-w-[40%] shrink-0 truncate text-[11px] text-v2-text-text-faint`). Painted on an
 /// opaque ground matching `rune_kit::shell::tab_strip::tab`'s pill so overflowing titles never
 /// bleed through the label or into the idle trailing slot.
 #[allow(clippy::too_many_arguments)]
-fn attach_tab_label(slot: El, p: &Pal, label: String, muted: bool, has_status: bool, active_pill: bool, marked: bool, max_w: f32) -> El {
+fn attach_tab_label(slot: El, p: &Pal, label: String, muted: bool, has_status: bool, active_pill: bool, marked: bool, max_w: f32, request: Option<El>) -> El {
     let touch = session_view::style::hover_none();
     let muted_pad = if muted { 22.0 } else { 0.0 };
     let end = muted_pad + if touch && has_status { 40.0 } else { 24.0 };
@@ -203,8 +234,7 @@ fn attach_tab_label(slot: El, p: &Pal, label: String, muted: bool, has_status: b
         .pl(6.0)
         .pr(4.0)
         .center_y()
-        .fill(p.bg_deep)
-        .a11y_hidden();
+        .fill(p.bg_deep);
     chip = match overlay {
         Some(over) => chip.child(el().key("ground").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(over)),
         None => chip.child(hidden(el().key("ground-hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(p.hover).group_opacity(0.0, 1.0))),
@@ -218,14 +248,14 @@ fn attach_tab_label(slot: El, p: &Pal, label: String, muted: bool, has_status: b
             .min_w(0.0)
             .truncate()
             .dir(rune::Direction::Auto),
-    );
+    ).children(request);
     let mut slot = slot.child(
         row()
             .key("tab-label-wrap")
-            .pin(None, Some(0.0), Some(end), Some(0.0))
+            .pin(Some(24.0), Some(0.0), Some(end), Some(0.0))
             .center_y()
-            .a11y_hidden()
-            .child(chip),
+            .child(el().w(0.0).grow(1.0))
+            .child(row().w(0.0).grow(1.0).min_w(0.0).justify_end().child(chip.shrink().min_w(0.0))),
     );
     // Idle unhovered tabs lay out their title all the way to the pill's right padding; mask the
     // empty 20 pt close-button slot at rest so a long title cannot peek past the server label.
@@ -269,17 +299,17 @@ fn item<'a>(
     let mark = status(s, t);
     let muted = !draft && s.project_navigation() && crate::session_menu::preferences::muted(&t.server, &t.id) && mark != Some(TabItemStatus::Busy);
     let display_mark = if muted { None } else { mark };
-    let mut item = TabItem::new(uid, face.title).status(display_mark).marked(marked);
+    let checkout = checkout(s, t, face.dir);
+    let mut item = TabItem::new(uid, face.title.clone()).status(display_mark).marked(marked);
     let active_tab = s.current_tab().as_deref() == Some(id.as_str()) && !s.settings_open();
     item = match (draft, hide_avatar) {
         (true, _) => match shortcut {
             Some(n) => item.avatar(draft_avatar(p, active_tab, n, show_hints)),
             None => item.icon(&DRAFT_PENCIL),
         },
-        // Its slot stays, empty (`[data-avatar="hidden"]`'s `visibility: hidden`, `tab-nav.css:466`),
-        // unless Mod is held on a `1..=9` tab so its shortcut keycap appears in place.
-        (false, true) if !(show_hints && shortcut.is_some()) => item.avatar(el().size(16.0, 16.0)),
-        (false, _) => item.avatar(crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints)),
+        // Its slot stays, empty (`[data-avatar="hidden"]`'s `visibility: hidden`, `tab-nav.css:466`).
+        (false, true) => item.avatar(el().size(16.0, 16.0)),
+        (false, false) => item.avatar(crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints)),
     };
     let editor = crate::session_menu_view::field(s, p, &target, UI_MED);
     let archive = archive_button(p, &target, mark, !draft && editor.is_none());
@@ -289,15 +319,21 @@ fn item<'a>(
     } else {
         false
     };
+    // packages/app/src/shell/titlebar/tab-strip.tsx supplies an optional tabLabel.
+    // Rune adds live checkout metadata to session tabs on the native filesystem.
+    let branch = checkout.as_ref().map(|(branch, _)| branch.as_str());
+    let tip = checkout.as_ref().map(|(b, r)| checkout_title(&face.title, b, r.as_ref()));
+    let label = match (branch, label) {
+        (Some(branch), Some(group)) => Some(format!("{branch} · {group}")),
+        (Some(branch), None) => Some(branch.into()),
+        (None, label) => label,
+    };
+    let request = checkout.and_then(|(_, r)| r).map(|r| super::sidebar::project_panel::badge::view(p, r));
     let dragging = s.gestures.tab_drag.dragging() == Some(index);
     let label_overlay = (!editing).then_some(label).flatten().map(|lbl| {
-        let active_pill = active_tab || dragging;
-        let sidebar_w = match *s.gestures.sidebar_drag {
-            super::sidebar::Resize::Dragging(from) => from,
-            _ => *s.sidebar_w,
-        };
-        let max_w = ((sidebar_w - 16.0).max(0.0) * 0.4).max(32.0);
-        (lbl, *p, active_pill, max_w)
+        let active_pill = active_tab || s.gestures.tab_drag.dragging() == Some(index);
+        let max_w = ((*s.sidebar_w - 16.0).max(0.0) * 0.4).max(32.0);
+        (lbl, *p, active_pill, max_w, request)
     });
     let switching = s.switching_layout();
     let spring = s.switch_spring();
@@ -308,8 +344,10 @@ fn item<'a>(
     item.decorate(move |slot, density| {
         let slot = if matches!(density,rune_kit::shell::TabDensity::Full) { slot.children(archive.map(|b|b.pin(None,Some(4.0),Some(25.0),None))) } else {slot};
         let slot = if let Some(bell_el) = bell { super::sidebar::pins::marked_slot(slot, bell_el, mark) } else { slot };
-        let slot = if let Some((lbl, pal, active_pill, max_w)) = label_overlay {
-            attach_tab_label(slot, &pal, lbl, muted, display_mark.is_some(), active_pill, marked, max_w)
+        let slot = if let Some(tip) = tip { slot.help(tip) } else { slot };
+        let slot = if let Some((lbl, pal, active_pill, max_w, request)) = label_overlay
+            && matches!(density, rune_kit::shell::TabDensity::Full) {
+            attach_tab_label(slot, &pal, lbl, muted, display_mark.is_some(), active_pill, marked, max_w, request)
         } else {
             slot
         };
@@ -328,13 +366,37 @@ fn item<'a>(
     })
 }
 
-/// A draft tab's 16×16 leading face (`DraftTabItem` in `tab-nav.tsx`, #63089): the pencil icon at
-/// rest, snapping immediately to the `1..=9` shortcut keycap while Mod is held.
+/// A draft tab's 16×16 leading face (`DraftTabItem` in `tab-nav.tsx`, #63089): the pencil icon
+/// slides up while the outline shortcut badge rises in when Mod is held.
 pub(crate) fn draft_avatar(p: &Pal, active: bool, shortcut: usize, show_hints: bool) -> El {
-    if show_hints {
-        return crate::icons::shortcut_badge(p, shortcut);
-    }
-    icon(&DRAFT_PENCIL, 16.0).key("tab-icon-face").color(if active { p.icon } else { p.icon_muted })
+    let anim = rune::Anim::new(Curve::tween(0.16, Easing::EASE_OUT));
+    let font = TextStyle::new(11.0, 530.0).lh(11.0).tracking(0.05).features("\"tnum\"");
+    let pencil = icon(&DRAFT_PENCIL, 16.0)
+        .key("tab-icon-face")
+        .color(if active { p.icon } else { p.icon_muted })
+        .opacity(if show_hints { 0.0 } else { 1.0 })
+        .offset(0.0, if show_hints { -6.0 } else { 0.0 })
+        .opacity_motion(anim)
+        .offset_motion(anim);
+    let badge = el()
+        .key("tab-shortcut-face")
+        .absolute(0.0, 0.0)
+        .size(16.0, 16.0)
+        .radius(4.0)
+        .fill(p.bg_base)
+        .box_shadow(Pal::ring_in(p.q.border_strong))
+        .center()
+        .opacity(if show_hints { 1.0 } else { 0.0 })
+        .opacity_motion(anim)
+        .a11y_hidden()
+        .child(
+            text(shortcut.to_string())
+                .font(font)
+                .color(p.muted)
+                .offset(0.0, if show_hints { 0.0 } else { 6.0 })
+                .offset_motion(anim),
+        );
+    el().key("draft-avatar").size(16.0, 16.0).clip_soft(0.0).center().child(pencil).child(badge)
 }
 
 /// What a tab's menu and rename act on: its session (or draft) on its own server, whichever one

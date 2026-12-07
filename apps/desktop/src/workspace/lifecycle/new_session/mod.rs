@@ -554,7 +554,7 @@ impl App {
                 Effect::CreateWorktree { attempt, project, from, branch } => {
                     let (session, key) = (id.to_owned(), crate::servers::runtime::active(self).clone());
                     self.job(move |srv| {
-                        let result = srv.create_worktree(&project, &from, branch.as_deref()).map_err(|e| e.to_string());
+                        let result = srv.create_worktree_for(&session, &project, &from, branch.as_deref()).map_err(|e| e.to_string());
                         Box::new(move |s: &mut App, tx: &mut Tx| {
                             crate::servers::runtime::with_server(s, &key, |s| {
                                 if let Ok(dir) = &result {

@@ -50,6 +50,7 @@ mod upload;
 pub mod web;
 mod wire;
 mod worker;
+pub mod worktrees;
 
 pub use automations::{AutomationEndpoint, is_automation_endpoint_unsupported};
 pub use downloads::{export_filename, save_download, set_download_dir};
@@ -551,7 +552,7 @@ impl Server {
     pub fn start_as(&self, id: &str, directory: &str, prompt: &Prompt, after_create: impl FnOnce(&SessionInfo)) -> Result<SessionInfo, WireError> {
         let info = self.create_session_as(id, directory, prompt.agent.as_deref(), prompt.model.as_ref())?;
         after_create(&info);
-        if crate::access::has_legacy_rules(&info.permissions) { self.clear_legacy_access(id)?; }
+        if info.has_legacy_rules { self.clear_legacy_access(id)?; }
         let prompt = self.with_mentions(Some(directory), id, prompt);
         let sent = self.write_bytes(&format!("/api/session/{id}/prompt"), prompt.body_bytes(), Expect::Prompt(prompt.id.as_deref()));
         match sent {
@@ -571,6 +572,14 @@ impl Server {
     /// the checkout's current one; returns its directory. The server runs the project's setup
     /// script before it answers (often a dependency install), so this waits up to ten minutes.
     pub fn create_worktree(&self, project: &str, from: &str, branch: Option<&str>) -> Result<String, WireError> {
+        self.create_worktree_for(&message_id(), project, from, branch)
+    }
+
+    /// Replays one logical worktree creation after a transport interruption.
+    pub fn create_worktree_for(&self, operation: &str, project: &str, from: &str, branch: Option<&str>) -> Result<String, WireError> {
+        if let Some(local) = self.local_worktrees() {
+            return local.create(self, operation, project, from, branch);
+        }
         let mut body = serde_json::json!({ "projectID": project, "from": from });
         if let Some(b) = branch {
             body["branch"] = b.into();
@@ -588,7 +597,7 @@ impl Server {
     /// `StartInNewWorktree`: the worktree, then `start_as` in it.
     #[allow(clippy::too_many_arguments)]
     pub fn start_in_new_worktree(&self, id: &str, project: &str, from: &str, branch: Option<&str>, prompt: &Prompt, made: impl FnOnce(), after_create: impl FnOnce(&SessionInfo)) -> Result<SessionInfo, WireError> {
-        let directory = self.create_worktree(project, from, branch)?;
+        let directory = self.create_worktree_for(id, project, from, branch)?;
         made();
         self.start_as(id, &directory, prompt, after_create)
     }

@@ -437,6 +437,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         })
         .child(el().size(16.0, 16.0).center().child(avatar))
         .child(title_el)
+        .children((!is_editing).then(|| crate::view::tab_strip::checkout_row(s, p, t, face.dir)).flatten().map(|row| row.mr(44.0)))
         .children(tail)
         .children(archive.map(|b|b.pin(None,Some(4.0),Some(25.0),None)));
 

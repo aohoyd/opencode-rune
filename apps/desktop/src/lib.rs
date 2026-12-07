@@ -481,6 +481,7 @@ pub fn run_native() {
             }
         })
         .ok();
+    session::agents::worktrees::install();
     opencode_kit::client::set_download_dir(dirs::downloads());
     // With `HARNESS_OPEN_EXTERNAL_LOG` set, a debug build or a headless run records every external
     // open instead of making it; a window does so only in a harness run rooted in its own folders,
