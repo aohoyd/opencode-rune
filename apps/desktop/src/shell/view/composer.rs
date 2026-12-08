@@ -26,6 +26,10 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
     // Native desktop never uses the touch composer dock (`packages/app/src/composer/editor/editor.tsx:121-124`).
     let touch = cfg!(target_arch = "wasm32") && session_view::style::touch_controls();
     let touch_server_ver = touch.then(|| (crate::servers::runtime::version(), crate::servers::health::version()));
+    #[cfg(not(target_arch = "wasm32"))]
+    let queue_version = s.kernel.slots.version(&crate::session::agents::queue::QUEUES);
+    #[cfg(target_arch = "wasm32")]
+    let queue_version = 0u64;
     let inputs = (
         (p.theme, p.generation, p.dark),
         opencode_i18n::locale().id(),
@@ -40,7 +44,7 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
             crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]),
             crate::plugin_host::services::composer_state::ghost_version(s),
         ),
-        (session_ver, is_child, s.kernel.slots.version(&crate::surfaces::plan_review::REVIEWS)),
+        (session_ver, queue_version, is_child, s.kernel.slots.version(&crate::surfaces::plan_review::REVIEWS)),
         rune::Tracked::untracked(&s.composer),
     );
     rune::region_with("composer-dock", inputs, || {
@@ -65,7 +69,14 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
         let missing = crate::location_missing::replaces_composer(s);
         let queue = match &*s.route {
             Route::Session { id, .. } => {
-                (!missing).then(|| col().key("queue-room").w_full().items_center().child(crate::queue::panel(s, p, id, s.busy(id))))
+                (!missing).then(|| {
+                    let room = col().key("queue-room").w_full().items_center();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if crate::session::agents::owns(s, id) {
+                        return room.children(crate::session::agents::queue::panel(s, p, id));
+                    }
+                    room.child(crate::queue::panel(s, p, id, s.busy(id)))
+                })
             }
             _ => None,
         };
