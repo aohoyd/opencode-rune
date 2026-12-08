@@ -230,6 +230,11 @@ impl Checkout {
         self.state.snaps.get(&(server.clone(), id.to_owned())).and_then(|s| s.status)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn watch_working(&self, server: &ServerKey, id: &str) -> bool {
+        self.state.snaps.get(&(server.clone(), id.to_owned())).is_some_and(|s| s.working)
+    }
+
     /// Tab `id`'s project on `server` (its session's, else its folder's), as of when the window
     /// last worked against it.
     pub fn project(&self, server: &ServerKey, id: &str) -> Option<&Project> {

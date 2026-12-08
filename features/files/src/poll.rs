@@ -22,6 +22,7 @@ pub fn poll_reply_links(host: &dyn FilesHost, tx: &mut Tx) -> bool {
 
 /// Lands the folder listings, file loads and finds the panel asked for.
 pub fn poll_files(host: &mut dyn FilesHost, tx: &mut Tx) -> bool {
+    watch::poll_registered(host);
     let mut changed = false;
     if opencode_code_view::any_pending_docs() {
         changed |= poll_syntax_highlights(host, tx);
@@ -189,7 +190,15 @@ pub fn poll_files(host: &mut dyn FilesHost, tx: &mut Tx) -> bool {
                         && watch::watch(host, sid, path)
                 }
             };
-            if settled { host.files_mut().shown_watched = active_file.clone(); }
+            if settled {
+                if let Some((sid, path)) = &active_file
+                    && host.files_watch_eligible(sid) == Some(true)
+                    && host.files().reads.stale(sid, path)
+                {
+                    watch::reload(host, sid, path);
+                }
+                host.files_mut().shown_watched = active_file.clone();
+            }
         }
         let track_visible = host.files().has_tracked_files();
         let visible_files = if track_visible { host.visible_file_tabs() } else { Vec::new() };

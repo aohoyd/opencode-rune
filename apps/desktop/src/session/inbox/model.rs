@@ -72,6 +72,7 @@ impl Entry<'_> {
 pub(super) struct Row {
     pub(super) session: SessionInfo,
     pub(super) status: InboxStatus,
+    pub(super) working: bool,
     pub(super) since: Option<i64>,
     pub(super) project: Option<Project>,
     pub(super) worktree: bool,

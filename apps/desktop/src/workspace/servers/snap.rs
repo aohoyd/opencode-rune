@@ -19,6 +19,7 @@ pub(super) type CellVer = (u64, u64);
 pub(super) struct Snap {
     pub(super) read_menu: Option<bool>,
     pub(super) status: Option<TabStatus>,
+    pub(super) working: bool,
     pub(super) project: Option<Project>,
     /// Its server has its session.
     pub(super) known: bool,
@@ -34,6 +35,7 @@ impl PartialEq for Snap {
     fn eq(&self, other: &Self) -> bool {
         self.read_menu == other.read_menu
             && self.status == other.status
+            && self.working == other.working
             && self.known == other.known
             && match (&self.project, &other.project) {
                 (Some(a), Some(b)) => same_project(a, b),
@@ -217,7 +219,8 @@ fn snap_tabs(s: &mut App, key: &ServerKey) -> bool {
         let known = s.session(&id).is_some();
         let marks = s.marks(s.root_of(&id));
         let read_menu = (!marks.attention && !marks.busy && (marks.unread || s.session(&id).is_some_and(|i| i.idle.is_some()))).then_some(marks.unread);
-        changed |= upsert_snap(s, key, id, Snap { status, project, known, read_menu });
+        let working = !marks.attention && s.has_live_family(s.root_of(&id));
+        changed |= upsert_snap(s, key, id, Snap { status, project, known, read_menu, working });
     }
     // A draft's project is its folder's on its own server (official
     // `packages/app/src/shell/titlebar/auto-tab-sections.tsx:39-42`): kept too, so its tab stays

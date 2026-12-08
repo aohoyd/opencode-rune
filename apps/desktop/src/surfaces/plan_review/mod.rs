@@ -260,6 +260,16 @@ pub(crate) fn pending(app: &App, session: &str) -> bool {
         .contains_key(&key(app, session))
 }
 
+pub(crate) fn pending_on(app: &App, server: &ServerKey, session: &str) -> bool {
+    app.kernel.slots.get(&REVIEWS).sessions.contains_key(&(server.clone(), session.to_owned()))
+}
+
+pub(crate) fn providers(app: &App) -> Vec<crate::panels::PanelRegistration> {
+    let mut providers = crate::plugin_host::panels::providers(app);
+    providers.push(crate::panels::PanelRegistration::new(PLUGIN, 11, SessionPane::Side, true));
+    providers
+}
+
 pub(crate) fn list(app: &App, session: &str) -> Vec<PanelTabDesc> {
     pending(app, session)
         .then(|| {

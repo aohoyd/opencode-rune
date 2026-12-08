@@ -5,9 +5,13 @@ pub use opencode_feature_files::*;
 pub(crate) mod reply;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_watch;
+#[cfg(not(target_arch = "wasm32"))]
+mod watch_idle;
 mod link_tip_stories;
 mod markdown_stories;
 mod stories;
+mod register;
+pub use register::FilesFeature;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -42,6 +46,16 @@ impl FilesHost for App {
 
     fn touch_files(&self) {
         self.kernel.slots.touch(&FILES);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn files_watch_eligible(&self, sid: &str) -> Option<bool> {
+        watch_idle::eligible(self, sid)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn files_watch_owns_path(&self, sid: &str, path: &str) -> bool {
+        watch_idle::owns(self, crate::servers::runtime::active(self), sid, path)
     }
 
     fn session_directory(&self, sid: &str) -> Option<&str> {
@@ -373,6 +387,10 @@ impl FilesHost for App {
         remove_open_tab: bool,
         tx: &mut Tx,
     ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = tab_key.strip_prefix("file:").and_then(data::file_tab_path) {
+            watch_idle::opened(self, sid, &path);
+        }
         if tab_key != data::OPEN_TAB_KEY
             && self.workspace_panes.panel_sidebar.narrow_pane
                 == crate::plugin_host::native::sidebar::NarrowPane::Sidebar
@@ -768,34 +786,5 @@ impl App {
 
     pub fn scroll_to_heading(&mut self, sid: &str, path: &str, anchor: &str, tx: &mut Tx) {
         scroll_to_heading(self, sid, path, anchor, tx);
-    }
-}
-
-/// Kernel feature registration for the Files panel engine.
-pub struct FilesFeature;
-
-impl Feature<App> for FilesFeature {
-    fn id(&self) -> &'static str {
-        "feature.files"
-    }
-
-    fn register(&self, builder: &mut KernelBuilder<App>) {
-        builder.register_slot(&FILES);
-        #[cfg(not(target_arch = "wasm32"))]
-        local_watch::register(builder);
-        builder.add_setup("files.waker", |s, w| s.kernel.slots.get_mut(&FILES).set_waker(w));
-        // Precaution: reads `active_session_id()`, which `jobs.poll` closures may mutate.
-        builder
-            .schedule(crate::tick::stage::INGEST_PAGES, "files.reply_links", |s, _, tx| {
-                poll_reply_links(s, tx)
-            })
-            .after("jobs.poll");
-        // Known/precaution: `files.poll` (`finish_file_link`) can open a side tab mutating
-        // `panels::SIDE`, while `review.poll` reads `side_open()` (`should_refresh_on_poll`).
-        builder
-            .schedule(crate::tick::stage::REACT_PANELS, "files.poll", |s, _, tx| {
-                crate::plugin_host::native::files::poll(s, tx)
-            })
-            .after("review.poll");
     }
 }

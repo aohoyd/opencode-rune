@@ -75,6 +75,7 @@ fn same_face(a: &Row, b: &Row) -> bool {
         && a.session.updated == b.session.updated
         && a.session.archived == b.session.archived
         && a.status == b.status
+        && a.working == b.working
         && a.since == b.since
         && a.branch == b.branch
         && a.project.as_ref().map(|p| p.id.as_str()) == b.project.as_ref().map(|p| p.id.as_str())
@@ -164,7 +165,8 @@ pub fn snap(s: &mut App) {
                 let project = resolver.resolve(app, i);
                 let worktree = is_worktree(project, &i.directory);
                 let session = SessionInfo { updated: app.recent_page.active_ms(i), ..i.clone() };
-                Row { session, status, since, project: project.cloned(), worktree, branch: None }
+                let working = status == super::model::InboxStatus::Working && app.has_live_family(&session.id);
+                Row { session, status, working, since, project: project.cloned(), worktree, branch: None }
             })
             .collect()
     };
@@ -196,4 +198,27 @@ pub fn snap(s: &mut App) {
         inbox.servers_order_ver = Some(stamp.servers_ver);
     }
     inbox.snap_stamps.insert(key, stamp);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl App {
+    /// Inbox navigation can show a session without opening a strip tab.
+    pub(crate) fn for_each_local_inbox_watch_session(&self, mut visit: impl FnMut(&ServerKey, &SessionInfo, bool)) {
+        use crate::session::agents::checkout_tabs::local_tab;
+        let here = crate::servers::runtime::active(self);
+        if local_tab(self, here) {
+            let running: std::collections::HashSet<_> = self.running.iter().map(|id| self.root_of(id)).collect();
+            for session in self.sessions.iter().filter(|i| i.archived.is_none()) {
+                let working = running.contains(session.id.as_str())
+                    && self.family_requests(&session.id) == (None, None)
+                    && !crate::surfaces::plan_review::pending(self, &session.id);
+                visit(here, session, working);
+            }
+        }
+        for (server, rows) in self.sidebar_inbox.servers.iter().filter(|(server, _)| server != here && local_tab(self, server)) {
+            for row in rows.iter().filter(|row| row.session.archived.is_none()) {
+                visit(server, &row.session, row.working && !crate::surfaces::plan_review::pending_on(self, server, &row.session.id));
+            }
+        }
+    }
 }

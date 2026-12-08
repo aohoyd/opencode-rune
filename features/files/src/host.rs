@@ -113,6 +113,12 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     /// Marks files pane state dirty when interior-mutable state (reply link answers) changed.
     fn touch_files(&self) {}
 
+    /// Local sessions follow the host's watch lifecycle. Other hosts use ordinary file-tab leases.
+    fn files_watch_eligible(&self, _sid: &str) -> Option<bool> { None }
+
+    /// Whether this checkout owns the open path when the desktop shares a tab strip across servers.
+    fn files_watch_owns_path(&self, _sid: &str, _path: &str) -> bool { true }
+
     /// Working directory of session `sid`, if loaded.
     fn session_directory(&self, sid: &str) -> Option<&str>;
     /// Pinned physical local working directory of session `sid` (resolved once on first encounter

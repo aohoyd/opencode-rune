@@ -636,9 +636,6 @@ fn open_workspace_file_in_viewer(
     // A file outside the session's folder (`links::open_outside_file`), and a skill's virtual
     // file, is not in its tree and is not watched.
     let outside = crate::data::is_outside(path);
-    if !outside {
-        watch::watch(host, sid, path);
-    }
     let ws = host.files_mut().sessions.entry(sid.to_owned()).or_default();
     ws.narrow = ws.narrow.step(narrow::NarrowFilesEvent::Opened);
     ws.push_recent(path);
@@ -664,6 +661,7 @@ fn open_workspace_file_in_viewer(
     // `SIDE_SPRING` (`show_pane_tab`). Removes the transient `file:open` tab once a concrete
     // file is picked (`file/renderer.tsx:128`).
     host.open_side_tab(sid, &file_tab_key(path), preview, steal_focus, true, tx);
+    if !outside { watch::watch(host, sid, path); }
     // Preview-tab replacement in `features/panels` overwrites the slot without firing
     // `on_side_tab_closing`, so drop displaced file buffers and server watches immediately.
     prune_closed_tabs(host, sid, Some(path));
