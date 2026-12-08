@@ -85,8 +85,9 @@ pub struct Settings {
     /// Indexes into [`UI_FONTS`] and [`CODE_FONTS`], saved by name.
     pub ui_font: usize,
     pub code_font: usize,
-    /// An installed family typed into a font field that none of its choices is (Desktop's font
-    /// rows take any name), which then stands before the default; empty for a choice.
+    /// An empty chat font inherits the UI font.
+    pub chat_font_name: String,
+    /// A custom UI font takes precedence over the bundled choice.
     pub ui_font_name: String,
     pub code_font_name: String,
     pub terminal_font_name: String,
@@ -208,6 +209,7 @@ impl Default for Settings {
             terminal_font: 3,
             ui_font: 0,
             code_font: 0,
+            chat_font_name: String::new(),
             ui_font_name: String::new(),
             code_font_name: String::new(),
             terminal_font_name: String::new(),
@@ -263,6 +265,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         let mut v = self.to_json_base();
         if let Some(m) = v.as_object_mut() {
+            m.insert("chatFont".into(), json!(self.chat_font_name));
             m.insert("keepServiceRunning".into(), json!(self.keep_service_running));
             m.insert("backgroundNoticeShown".into(), json!(self.background_notice_shown));
             if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
@@ -357,6 +360,7 @@ impl Settings {
             // Previous versions wrote the old default names into `settings.json` even when
             // untouched; migrate them to the new default OpenMono (`opencode#64797`).
             code_font: font_index(&CODE_FONTS, v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono")),
+            chat_font_name: v["chatFont"].as_str().unwrap_or_default().trim().to_owned(),
             ui_font_name: custom_name(&UI_FONTS, v["uiFont"].as_str()),
             code_font_name: custom_name(&CODE_FONTS, v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono")),
             terminal_font_name: v["terminalFontName"]

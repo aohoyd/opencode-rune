@@ -276,6 +276,13 @@ pub const CODE_FONTS: [Font; 3] = [
     font("SF Mono", "ui-monospace, OpenMono, OpenMono Icons"),
 ];
 
+pub fn same_font_name(a: &str, b: &str) -> bool {
+    fn normalized(name: &str) -> impl Iterator<Item = char> + '_ {
+        name.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase)
+    }
+    normalized(a).eq(normalized(b))
+}
+
 /// The index of the font named `name` in `fonts`, the default when there's none.
 pub fn font_index(fonts: &[Font], name: Option<&str>) -> usize {
     fonts.iter().position(|f| Some(f.name) == name).unwrap_or(0)

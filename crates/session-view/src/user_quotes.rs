@@ -29,7 +29,7 @@ fn open_key(id: &str, i: usize) -> String {
 }
 
 const QUOTE_BRACKET_KEPT: usize = 256;
-type QuoteBracketKey = (u64, usize, bool, [u32; 3], u16, u64);
+type QuoteBracketKey = (u64, usize, bool, [u32; 3], (u16, rune::Family, u64));
 type QuoteBracket = (u8, Option<f32>, Option<f32>);
 type QuoteBracketCache = crate::timeline::lru::SessionLru<QuoteBracketKey, QuoteBracket, QUOTE_BRACKET_KEPT>;
 
@@ -95,7 +95,7 @@ fn quote_tier<S: TimelineHost>(s: &S, session: &str, quoted: &str, icon: bool) -
         crate::style::sides().to_bits(),
         crate::style::bubble_max().to_bits(),
     ];
-    let key = (h.finish(), quoted.len(), icon, geom, opencode_ui::readability::stamp(), rune::text::font_epoch());
+    let key = (h.finish(), quoted.len(), icon, geom, opencode_ui::readability::chat_stamp());
     ensure_rest_hook();
     let (t_def, clamp_hi, single_hi) = QUOTE_BRACKETS.with_borrow_mut(|cache| {
         *cache
@@ -180,11 +180,12 @@ fn quote<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, i: usize, q: 
     // (`user-message-quotes.tsx:76`, `message-part.css:2058` `user-message-quote-icon`: 14 px in
     // icon-muted, 6 before the words). The clamp counts the lines with the icon's room taken.
     let glyph = crate::user_parts::source_glyph(q);
+    let font = BUBBLE.family(opencode_ui::readability::chat_family());
     let tier = quote_tier(s, session, quoted, glyph.is_some());
     // Shutting, it stays a button under the pointer so a press mid-fold springs it back open.
     let expandable = open || shutting || tier >= 2;
     let ink = if pending { p.faint } else { p.muted };
-    let mut words = text(quoted.to_owned()).key("text").font(BUBBLE).color(ink).wrap_anywhere();
+    let mut words = text(quoted.to_owned()).key("text").font(font).color(ink).wrap_anywhere();
     if let Some(glyph) = glyph {
         // The icon carries its source's name, for assistive technology and as its tooltip
         // (`user-message-quotes.tsx:76`: `title` and `aria-label` on the icon, `role="img"`).
@@ -236,6 +237,7 @@ fn quote<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, i: usize, q: 
 /// no-break spaces as wide as the icon and its gap (rounded up to a whole space), which stay
 /// with the first word as the icon does.
 fn laid_out_lines(text: &str, width: f32, icon: bool) -> usize {
+    let font = BUBBLE.family(opencode_ui::readability::chat_family());
     use std::hash::{Hash, Hasher};
     let hard = text.split('\n').count();
     if hard > CLAMP {
@@ -248,20 +250,22 @@ fn laid_out_lines(text: &str, width: f32, icon: bool) -> usize {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut hasher);
     icon.hash(&mut hasher);
+    font.family.hash(&mut hasher);
+    rune::text::font_epoch().hash(&mut hasher);
     let key = (hasher.finish(), width.to_bits());
     if let Some(lines) = LINES.with_borrow_mut(|kept| kept.get_mut(&key).copied()) {
         return lines;
     }
     let led;
     let text = if icon {
-        let space = rune::text::measure("\u{a0}", &[], BUBBLE, None).0.max(1.0);
+        let space = rune::text::measure("\u{a0}", &[], font, None).0.max(1.0);
         led = format!("{}{text}", "\u{a0}".repeat(((ICON + ICON_GAP) / space).ceil() as usize));
         led.as_str()
     } else {
         text
     };
-    let (_, height) = crate::fold::measure(text, width);
-    let lines = hard.max((height / BUBBLE.line_px()).round() as usize);
+    let (_, height) = rune::text::measure_with(text, &[], font, Some(width.max(1.0)), rune::text::RichLayoutOptions::new().wrap_anywhere());
+    let lines = hard.max((height / font.line_px()).round() as usize);
     ensure_rest_hook();
     LINES.with_borrow_mut(|kept| {
         kept.insert_or_evict(key, lines);
@@ -279,7 +283,7 @@ fn file(p: &Pal, f: &FileComment) -> El {
         .center_y()
         .min_w(0.0)
         .child(icon(rune_theme_opencode::file_icons::file(&f.path), 14.0))
-        .child(text(label).font(BUBBLE).color(p.muted).dir(rune::Direction::Ltr).truncate())
+        .child(text(label).font(BUBBLE.family(opencode_ui::readability::chat_family())).color(p.muted).dir(rune::Direction::Ltr).truncate())
 }
 
 /// `user-message-quote-reference` for a note (`user-message-quotes.tsx:96-101`, `opencode#67505`):
@@ -296,7 +300,7 @@ fn note(p: &Pal, n: &NoteComment) -> El {
         .center_y()
         .min_w(0.0)
         .child(icon(glyph, 14.0).color(p.muted))
-        .child(text(title.to_owned()).font(BUBBLE).color(p.muted).dir(rune::Direction::Ltr).truncate())
+        .child(text(title.to_owned()).font(BUBBLE.family(opencode_ui::readability::chat_family())).color(p.muted).dir(rune::Direction::Ltr).truncate())
 }
 
 /// `user-message-quote-comment`: the comment in the bubble's ink, its `@path` mentions (which
@@ -311,5 +315,5 @@ fn remark(p: &Pal, pending: bool, comment: &str) -> El {
         }
         at += word.len();
     }
-    readable(p, rich(comment.to_owned(), spans).key("comment").font(BUBBLE).color(if pending { p.muted } else { p.text }).wrap_anywhere()).dir_by_paragraph()
+    readable(p, rich(comment.to_owned(), spans).key("comment").font(BUBBLE.family(opencode_ui::readability::chat_family())).color(if pending { p.muted } else { p.text }).wrap_anywhere()).dir_by_paragraph()
 }

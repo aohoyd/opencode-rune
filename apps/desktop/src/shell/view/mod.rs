@@ -76,6 +76,7 @@ pub(crate) fn sync_window_palette(s: &App, cx: &Cx<App>) -> std::sync::Arc<Pal> 
     // macOS's Increase Contrast keeps the theme and draws its highlights as edges.
     crate::themes::set_raised_contrast(cx.system_increased_contrast());
     let dilated = matches!(s.settings.text_renderer.mode(), Some(rune::FontSmoothing::On | rune::FontSmoothing::Windfoil));
+    opencode_ui::readability::set_chat_family(crate::appearance::chat_family(&s.settings.chat_font_name));
     opencode_ui::readability::set_frame(s.settings.readability(), dilated);
     pal(s.dark(cx))
 }
@@ -626,7 +627,7 @@ fn sidebar_region(s: &App, p: &Pal) -> El {
 /// Top-level `Route::Home` cached region (tracks all `Tracked` / `StateSlots` reads automatically).
 fn home_region(s: &App, p: &Pal, panel_sz: [f32; 2], win_sz: [f32; 2]) -> El {
     let inputs = (
-        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::chat_stamp()),
         opencode_i18n::locale().id(),
         chrome(),
         [panel_sz[0].to_bits(), panel_sz[1].to_bits(), win_sz[0].to_bits(), win_sz[1].to_bits()],
@@ -656,7 +657,7 @@ fn home_region(s: &App, p: &Pal, panel_sz: [f32; 2], win_sz: [f32; 2]) -> El {
 /// Top-level `Route::Draft` cached region.
 fn draft_region(s: &App, p: &Pal, panel_w: f32) -> El {
     let inputs = (
-        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::chat_stamp()),
         opencode_i18n::locale().id(),
         chrome(),
         panel_w.to_bits(),
@@ -701,7 +702,7 @@ fn draft_region(s: &App, p: &Pal, panel_w: f32) -> El {
 /// Top-level `Route::Automations` cached region.
 fn automations_region(s: &App, p: &Pal, panel_sz: [f32; 2]) -> El {
     let inputs = (
-        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::chat_stamp()),
         opencode_i18n::locale().id(),
         chrome(),
         [panel_sz[0].to_bits(), panel_sz[1].to_bits()],
@@ -726,7 +727,7 @@ pub(super) fn settings_region(s: &App, p: &Pal, settings_sz: (f32, f32)) -> El {
     let narrow = settings_sz.0 > 0.0 && settings_sz.0 < 800.0;
     crate::settings::note_panel_width(if narrow { settings_sz.0 - 8.0 } else { 0.0 }, s.layout.narrow.sm());
     let inputs = (
-        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::chat_stamp()),
         opencode_i18n::locale().id(),
         chrome(),
         [settings_sz.0.to_bits(), settings_sz.1.to_bits()],

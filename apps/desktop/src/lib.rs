@@ -422,6 +422,7 @@ pub fn run_native() {
         #[allow(unsafe_code)]
         unsafe { std::env::set_var("RUNE_DIRS_ROOT", root) };
     }
+    if session::agents::migrate::recover_drafts() { return; }
     launch::trace::begin();
     telemetry::launched();
     launch::attach_console();
@@ -447,7 +448,8 @@ pub fn run_native() {
     launch::image_pages::ask();
     // The app's state, read on its own thread beside the instance claim (`storage::start`). A
     // launch while the app runs hands its links (`deep_links`) to it and ends here.
-    storage::start();
+    let upgrade = session::agents::migrate::pending();
+    if upgrade.is_none() { storage::start(); }
     // Only an argument on the app's own scheme is a link (`deep_links`): the value of
     // `--server http://…` isn't one, and a second launch with it still brings the window forward.
     rune::url_schemes([launch::product().scheme()]);
@@ -456,6 +458,15 @@ pub fn run_native() {
     if !headless() && !drive && !rune::single_instance(&launch::instance_id()) {
         return launch::trace::finish(0);
     }
+    if let Some(db) = upgrade {
+        while let Err(error) = session::agents::migrate::run(&db) {
+            eprintln!("Could not migrate local agent sessions: {error}");
+            if headless() || rune::MessageDialog::error("Could not upgrade local agent sessions")
+                .detail(error).ok_cancel("Retry", "Quit").show() != Some(0) { return; }
+        }
+        storage::start();
+    }
+    session::agents::load_ownership();
     storage::claimed();
     #[cfg(feature = "frame-profile")]
     if flag("--profile-tabs") {

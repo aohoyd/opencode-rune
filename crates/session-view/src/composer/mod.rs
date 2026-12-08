@@ -731,7 +731,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                         named_prompt(s, prompt_dir(
                                             crate::style::field(
                                                 s.composer_edit(),
-                                                if s.composer_shell_mode() { SHELL_PROMPT } else { PROMPT },
+                                                if s.composer_shell_mode() { SHELL_PROMPT } else { PROMPT.family(opencode_ui::readability::chat_family()) },
                                             ),
                                             s.composer_shell_mode(),
                                         )

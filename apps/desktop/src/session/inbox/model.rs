@@ -163,6 +163,12 @@ impl App {
         list
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn saved_inbox_session(&self, server: &ServerKey, id: &str) -> Option<&SessionInfo> {
+        self.sidebar_inbox.servers.iter().find(|(owner, _)| owner == server)?
+            .1.iter().find(|row| row.session.id == id).map(|row| &row.session)
+    }
+
     /// The row of root session `id` on `server` as it stands now (a row of `inbox_order`): one
     /// lookup, not the whole list.
     pub fn inbox_entry_of<'a>(&'a self, server: &ServerKey, id: &str) -> Option<Entry<'a>> {
@@ -572,14 +578,15 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     } else {
         Vec::new()
     };
+    let nav_dirs = crate::shell::navigation::source::branch_dirs(s);
     if s.tab_layout() != TabLayout::Inbox {
         s.sidebar_inbox.state_untracked().tick_wake.set(TickWake::Idle);
         let server = crate::servers::runtime::active(s).clone();
         let archived = needs_archived(s) && load_archived(s, now, tx);
         let (panel_changed, branches) = super::branches::project_panel::prepare(s, &server, now, tx);
         let archived = archived || panel_changed;
-        if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() && !branches { return archived; }
-        return archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed), now, tx);
+        if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() && nav_dirs.is_empty() && !branches { return archived; }
+        return archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed).chain(nav_dirs), now, tx);
     }
     // A working root's pending requests load in `session_status::poll`, so a run waiting on a
     // person shows in Needs attention rather than Working (`inbox-settle-machine`).

@@ -138,7 +138,7 @@ impl TimelineRowCtx {
             p.dark,
             p.forced,
             p.readable,
-            opencode_ui::readability::stamp(),
+            opencode_ui::readability::chat_stamp(),
             opencode_i18n::locale().id(),
             crate::style::hover_none(),
             s.transcript_source_id(),

@@ -254,3 +254,15 @@ impl App {
         self.change_settings(|s| s.theme = id);
     }
 }
+
+pub(crate) fn chat_family(name: &str) -> rune::Family {
+    if name.is_empty() {
+        return rune::Family::Sans;
+    }
+    if let Some(font) = UI_FONTS.iter().chain(CODE_FONTS.iter()).find(|f| opencode_feature_settings::types::same_font_name(f.name, name)) {
+        return rune::Family::Named(font.family);
+    }
+    rune::text::installed_families().iter()
+        .find(|f| f.name().eq_ignore_ascii_case(name))
+        .map_or(rune::Family::Sans, |f| rune::Family::Named(f.name()))
+}

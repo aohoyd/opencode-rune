@@ -272,7 +272,14 @@ impl App {
 
     /// The prompt's text and mentions for what's in the composer.
     pub fn mention_wire(&self) -> Wire {
-        mention_wire(self)
+        let wire = mention_wire(self);
+        #[cfg(not(target_arch = "wasm32"))]
+        let wire = {
+            let mut wire = wire;
+            crate::session::agents::references::include(self, &mut wire);
+            wire
+        };
+        wire
     }
 
     /// A session's title for a mention of it: a loaded session's, or one the `@` search found.

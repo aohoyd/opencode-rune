@@ -7,10 +7,8 @@ mod maintenance;
 mod sweep;
 
 use std::collections::HashSet;
-
 use opencode_kit::servers::ServerKey;
 use rune::Tracked;
-
 use self::keep::{
     ServerKeep, UserRetainEvent, UserRetainState, collect_active_candidates, collect_all_kept,
     hash_transcript_key, push_surviving_hashes, retain_global_user_messages, run_user_retain,
@@ -597,8 +595,8 @@ pub(crate) fn on_tab_closed(s: &mut App, server: &ServerKey, id: &str, was_shown
         };
         // The parent journal rebuilds its native child transcripts as one cache entry.
         #[cfg(not(target_arch = "wasm32"))]
-        if crate::session::agents::subagents::journal(&id).is_some_and(|parent| s.transcripts.contains_key(parent))
-            || s.transcripts.keys().any(|child| crate::session::agents::subagents::journal(child) == Some(id.as_str()) && kept_here(child))
+        if crate::session::agents::subagents::journal(&id).is_some_and(|parent| s.transcripts.contains_key(&parent))
+            || s.transcripts.keys().any(|child| crate::session::agents::subagents::journal(child).as_deref() == Some(id.as_str()) && kept_here(child))
         {
             return;
         }

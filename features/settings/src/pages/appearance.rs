@@ -1,5 +1,5 @@
 //! Settings › Appearance (`settings/appearance/appearance.tsx`): Color scheme, Theme (with Learn
-//! more), the UI, Code and Terminal fonts as 220 pt fields in their own faces, Zoom, Reduce
+//! more), the UI, Chat, Code and Terminal fonts as 220 pt fields in their own faces, Zoom, Reduce
 //! motion, Smooth timeline, and this app's Text rendering.
 
 use opencode_i18n::{key, t};
@@ -87,6 +87,7 @@ fn step_terminal_edit(
 #[derive(Default)]
 pub struct Fields {
     pub ui: TextEdit,
+    pub chat: TextEdit,
     pub code: TextEdit,
     pub terminal: TextEdit,
     terminal_edit: TerminalFontEdit,
@@ -97,6 +98,7 @@ impl Fields {
     pub fn from(s: &Settings) -> Fields {
         let named = |custom: &str, name: &str, default: bool| TextEdit::new(if !custom.is_empty() { custom } else if default { "" } else { name });
         Fields {
+            chat: TextEdit::new(&s.chat_font_name),
             ui: named(&s.ui_font_name, UI_FONTS[s.ui_font.min(UI_FONTS.len() - 1)].name, s.ui_font == 0),
             code: named(&s.code_font_name, CODE_FONTS[s.code_font.min(CODE_FONTS.len() - 1)].name, s.code_font == 0),
             terminal: named(&s.terminal_font_name, TERMINAL_FONTS[s.terminal_font.min(TERMINAL_FONTS.len() - 1)], s.terminal_font == 3),
@@ -106,6 +108,7 @@ impl Fields {
 
     pub fn blur(&mut self) {
         self.ui.focused = false;
+        self.chat.focused = false;
         self.code.focused = false;
         self.terminal.focused = false;
     }
@@ -113,9 +116,7 @@ impl Fields {
 
 /// The bundled face a typed name is: matched without case or spaces.
 fn find(names: &[&str], typed: &str) -> Option<usize> {
-    let squash = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
-    let typed = squash(typed);
-    names.iter().position(|n| squash(n) == typed)
+    names.iter().position(|name| crate::types::same_font_name(name, typed))
 }
 
 fn ui_changed(s: &mut dyn SettingsHost, tx: &mut Tx) {
@@ -125,6 +126,12 @@ fn ui_changed(s: &mut dyn SettingsHost, tx: &mut Tx) {
         Some(i) => s.set_ui_font(i, "", tx),
         None => s.set_ui_font(0, &typed, tx),
     }
+}
+
+fn chat_changed(s: &mut dyn SettingsHost, tx: &mut Tx) {
+    tx.instant();
+    let name = s.settings_pages().fonts.chat.text.trim().to_owned();
+    crate::change_settings(s, |settings| settings.chat_font_name = name);
 }
 
 fn code_changed(s: &mut dyn SettingsHost, tx: &mut Tx) {
@@ -297,6 +304,18 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 t!("settings.general.row.uiFont.title"),
                 t!("settings.general.row.uiFont.description"),
                 text_field::<H>(p, "settings-ui-font-input", t!("settings.general.row.uiFont.title"), UI_DEFAULT, &f.ui, face(Family::Sans), |st| &mut st.fonts.ui, ui_changed),
+            ),
+        ),
+        // Rune extends the font rows in packages/app/src/settings/appearance/appearance.tsx.
+        (
+            "settings-chat-font",
+            setting(
+                p,
+                "settings-chat-font",
+                t!("rune.settings.chatFont.title"),
+                t!("rune.settings.chatFont.description"),
+                text_field::<H>(p, "settings-chat-font-input", t!("rune.settings.chatFont.title"), t!("settings.general.row.uiFont.title"),
+                    &f.chat, face(opencode_ui::readability::chat_family()), |st| &mut st.fonts.chat, chat_changed),
             ),
         ),
         (

@@ -3,7 +3,6 @@
 pub use opencode_feature_restore::*;
 
 use std::{collections::{BTreeMap, HashMap, HashSet}, hash::{DefaultHasher, Hash, Hasher}, sync::Arc};
-
 use opencode_kernel::{Feature, KernelBuilder, Slot};
 use opencode_kit::{client::PathAttachment, model::{Attachment, PromptComment, Transcript}, servers::{ServerKey, TabKey}};
 use opencode_servers::tabs::{ClosedTab, WindowDoc};
@@ -12,16 +11,13 @@ use opencode_runtime::composer_mode::Mode;
 use opencode_ui::scroller::Place;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
-
 use crate::{App, Route};
 
 pub(crate) static RESTORE: Slot<Restore> = Slot::new();
 static KEPT_PLACES: Slot<places::Kept> = Slot::new();
 
 /// The key of the composer draft belonging to this route.
-pub fn draft_key(route: &Route) -> Option<String> {
-    to_restore_route(route).draft_key()
-}
+pub fn draft_key(route: &Route) -> Option<String> { to_restore_route(route).draft_key() }
 
 fn to_restore_route(route: &Route) -> RestoreRoute {
     match route {
@@ -73,9 +69,7 @@ impl RestoreHost for App {
     fn kept_places(&self) -> &places::Kept { self.kernel.slots.get(&KEPT_PLACES) }
     fn kept_places_mut(&mut self) -> &mut places::Kept { self.kernel.slots.get_mut(&KEPT_PLACES) }
 
-    fn window_id(&self) -> &str {
-        &self.window.id
-    }
+    fn window_id(&self) -> &str { &self.window.id }
 
     fn stage_active(&self) -> bool {
         self.fixture_run.stage.is_some()
@@ -558,7 +552,7 @@ impl RestoreHost for App {
     fn uses_transcript_cache(&self, server: &ServerKey, session: &str) -> bool {
         // Journal deltas rebuild assistant text from the beginning. Applying them
         // over either a boot preview or an asynchronous copy repeats the text.
-        !(server.is_sidecar() && crate::session::agents::managed(session))
+        !server.is_sidecar() || (crate::session::agents::ownership_ready() && !crate::session::agents::managed(session))
     }
 
     fn storage_boot_preview(&self, server: &str, session: &str) -> Option<(i64, Vec<u8>)> {

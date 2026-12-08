@@ -16,6 +16,8 @@ use crate::palette::Pal;
 
 pub use opencode_ui::style::*;
 
+mod chat_font;
+pub use chat_font::{bubble_font, markdown_style};
 /// A thought's Markdown: 13/20 at the body weight (`message-part.css:677-682`), stepping up to
 /// 13.5/21.5 in High-readability mode.
 const THOUGHT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
@@ -268,7 +270,7 @@ pub(crate) fn reasoning_body<S: TimelineHost>(
     top_offset: f32,
 ) -> El {
     let md = |part: &ThoughtPart| {
-        let style = markdown_style(p, p.muted, content_w() - 48.0).body_font(thought_font()).heading_font(1, THOUGHT).heading_font(2, THOUGHT).heading_font(3, THOUGHT).heading_font(4, THOUGHT);
+        let style = chat_font::thought_style(p);
         // Finished thoughts skip per-paragraph word reveal; only a live streaming part fades
         // in newly arriving tokens, while the whole expanded section fades in at once below.
         let reveal = if part.streaming { fade } else { 0.0 };
@@ -395,10 +397,10 @@ pub(crate) fn configure_markdown<S: TimelineHost, H: rune_kit::markdown::Highlig
         .wrap_anywhere(true)
         .wrap_code(wrap_default)
         .diagram_frame(move |card, d| crate::diagram::frame::<S>(&pal, card, d, &full))
-        .diagram_frame_key((pal.theme, pal.generation, pal.dark, pal.forced, pal.readable, opencode_ui::readability::stamp(), opencode_i18n::locale().id(), crate::diagram::shown_id()))
+        .diagram_frame_key((pal.theme, pal.generation, pal.dark, pal.forced, pal.readable, opencode_ui::readability::chat_stamp(), opencode_i18n::locale().id(), crate::diagram::shown_id()))
         .code_frame_key((
             pal.theme, pal.generation, pal.dark, pal.forced, pal.readable,
-            opencode_ui::readability::stamp(), opencode_i18n::locale().id(),
+            opencode_ui::readability::chat_stamp(), opencode_i18n::locale().id(),
             &copied, wrap_default, &wrap_scope, overflow_frame.as_deref(),
             crate::scroller::device_scale().to_bits(),
         ))
