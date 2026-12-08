@@ -98,7 +98,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
     let speech_listening = crate::speech::listening(s);
     let shells = s.kernel.slots.untracked(&crate::subagents::SHELLS);
     let shells_follow_ver = shells.follow.version();
-    let capsule_seen = shells.capsule_seen(id);
+    let capsule_counts = shells.capsule_counts(id);
     let session_ver_id = crate::plugin_host::services::session_version(s, id);
     let shown_stamp = displayed.map(|shown| s.shown_transcript_stamp(shown));
     let shown_extras = displayed.map(|shown| {
@@ -127,7 +127,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
         (content_w.to_bits(), session_view::style::dock_w().to_bits(), device_scale),
         (hover_none, permanent_cpu, speech_listening, session_view::timeline::projection_wanted()),
         (session_surfaces_ver, session_tip_ver, composer_surfaces_ver, pill_tip_ver),
-        (s.own_transcript_version(id), shown_stamp, shown_extras, shells_follow_ver, capsule_seen),
+        (s.own_transcript_version(id), shown_stamp, shown_extras, shells_follow_ver, capsule_counts),
         (header_meta, crate::keymap::overrides::version(), s.narrow(), s.layout.narrow.sm()),
     );
     let composer_hash = composer_dock_hash(s, p, composer_surfaces_ver, pill_tip_ver, Some((id, session_ver_id)));
@@ -136,11 +136,10 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
         let timeline = rune::region_with("timeline-area", &timeline_area_inputs, || {
             let area = match displayed {
                 Some(shown) => {
-                    let child = s.session(id).is_some_and(|i| i.parent.is_some());
                     // Pills sit outside `"timeline-fade"` so job updates and activity ticks never dirty
                     // the timeline region while `has_pills` stays the same (`ours.md` §3.2).
                     // Nor does a session whose folder is gone (`region.tsx`: `above` hides while `missing()`).
-                    let pill_list = if child || crate::location_missing::replaces_composer(s) { Vec::new() } else { pills(s, p, id) };
+                    let pill_list = if crate::location_missing::replaces_composer(s) { Vec::new() } else { pills(s, p, id) };
                     let has_pills = !pill_list.is_empty();
                     // A long transcript's projection fills in above its newest rows on the frame after its first.
                     let fade_inputs = (
@@ -282,6 +281,13 @@ fn pills(s: &App, p: &Pal, id: &str) -> Vec<El> {
     // The timeline's edge rises over their row first, so a pill fades in only once nothing is
     // under it, and goes at once so the edge can come back down (t1129).
     let enter = |pill: El| pill.transition(rune::Transition::asymmetric(rune::Transition::opacity(), rune::Transition::none())).enter_delay(PILL_WAIT);
+    if s.session(id).is_some_and(|i| i.parent.is_some()) {
+        return if crate::subagents::SubagentsHost::editable_child(s, id) {
+            capsule.into_iter().map(enter).collect()
+        } else {
+            Vec::new()
+        };
+    }
     let todo = crate::todos::pill(s, p, id).map(|t| t.ml(gap));
     let plugin_pills = crate::plugin_host::pill_views(s, p, id);
     let own_count = usize::from(capsule.is_some()) + usize::from(todo.is_some());
@@ -324,7 +330,7 @@ pub(crate) fn story_header(s: &App, p: &Pal) -> El {
 
 pub(crate) fn story_composer(s: &App, p: &Pal) -> El {
     let Route::Session { id, .. } = &*s.route else { return composer_dock(s, p) };
-    let pills = if s.session(id).is_some_and(|i| i.parent.is_some()) { Vec::new() } else { pills(s, p, id) };
+    let pills = pills(s, p, id);
     col().key("session")
         .w_full()
         .children((!pills.is_empty()).then(|| col().key("activity").w_full().center().px(DOCK_SIDE).pb(8.0)

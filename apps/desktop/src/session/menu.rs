@@ -1,6 +1,7 @@
 //! Desktop host adapter for `opencode-feature-session-menu` (`features/session-menu`).
 
 pub use opencode_feature_session_menu::*;
+pub(crate) mod finished;
 
 use opencode_kernel::{CommandEntry, Feature, KernelBuilder, OverlayRegistration, Slot};
 use opencode_kit::client::{Server, Write};
@@ -58,7 +59,7 @@ impl SessionMenuHost for App {
     fn hide_archived(&mut self, ids: &[String]) {
         let server = crate::servers::runtime::active(self).clone();
         if let Some(archive) = self.sidebar_inbox.archives.get_mut(&server) {
-            archive.list.retain(|info| !ids.contains(&info.id));
+            archive.list.retain(|info| !ids.iter().any(|id| id == info.id.as_str()));
         }
     }
 
@@ -254,6 +255,14 @@ impl SessionMenuHost for App {
 
     fn open_session_in_background(&mut self, server: &ServerKey, id: &str) {
         crate::servers::runtime::with_server(self, server, |s| s.open_in_background(id));
+    }
+
+    fn has_finished_work(&self, server: &ServerKey, parent: &str) -> bool {
+        server == crate::servers::runtime::active(self) && finished::available(self, parent)
+    }
+
+    fn open_finished_work(&mut self, server: &ServerKey, parent: &str, tx: &mut Tx) {
+        finished::open(self, server, parent, tx);
     }
 
     fn pin_menu_extra(&self, server: &ServerKey, id: &str) -> Vec<crate::session_menu::Line> {
@@ -480,6 +489,7 @@ impl Feature<App> for SessionMenuFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&MENUS);
+        finished::register(builder);
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "rename",

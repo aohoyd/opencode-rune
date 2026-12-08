@@ -95,7 +95,16 @@ impl NarrowHost for App {
                 title: plan_review::TITLE.into(),
                 order: 11.0,
                 kind: Kind::Tab,
-                icon: crate::panels::icon_by_name(Some("review")),
+                icon: crate::panels::icon_by_name(Some("review")).into(),
+            });
+        }
+        if self.active_session_id().is_some_and(|id| crate::session_menu::finished::available(self, id)) {
+            views.push(NarrowView {
+                id: "finished-work".into(),
+                title: opencode_i18n::t!("rune.session.finishedWork").into(),
+                order: 0.0,
+                kind: Kind::Drawer,
+                icon: (&rune_theme_opencode::icons::CIRCLE_CHECK).into(),
             });
         }
         views
@@ -115,6 +124,9 @@ impl NarrowHost for App {
     }
 
     fn render_narrow_panel(&self, p: &Pal, session_id: &str, view: &str, view_title: Option<&str>, width: f32) -> El {
+        if view == "finished-work" {
+            return crate::session_menu::finished::body(self, p, session_id);
+        }
         let Some(reg) = self.resolve_side_region() else { return rune::el() };
         let fallback;
         let plugin_tab = crate::panels::split_panel_key(view).and_then(|(plugin, tab)| {

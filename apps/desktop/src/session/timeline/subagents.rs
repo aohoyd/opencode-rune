@@ -59,6 +59,20 @@ fn poll_stamp(s: &App) -> PollStamp {
 }
 
 impl SubagentsHost for App {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn editable_child(&self, session: &str) -> bool {
+        crate::session::agents::owns_or_fixture(self, session) && !crate::session::agents::subagents::projected(session)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn server_child(&self, session: &str) -> bool {
+        !crate::session::agents::owns_or_fixture(self, session)
+    }
+
+    fn needs_input(&self, session: &str) -> bool {
+        crate::surfaces::plan_review::pending(self, session) || self.pending.iter().any(|request| request.session() == session)
+    }
+
     fn shells(&self) -> &Shells {
         self.kernel.slots.get(&SHELLS)
     }
@@ -236,8 +250,7 @@ impl SubagentsHost for App {
     }
 
     fn activity_clock_sec(&self) -> i64 {
-        let sec = *self.kernel.slots.get(&ACTIVITY_CLOCK);
-        if sec > 0 { sec } else { self.now_ms.div_euclid(1000) }
+        *self.kernel.slots.get(&ACTIVITY_CLOCK)
     }
 
     fn set_activity_clock_sec(&mut self, second: i64) {

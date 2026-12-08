@@ -373,9 +373,9 @@ fn title_width(s: &App, info: &SessionInfo, joint: Crumb) -> f32 {
     let root = info.parent.is_none();
     // H2's title carries its chevron (2 + 16 - 2) in place of the ⋯ button and its gap.
     let menu = root && joint == Crumb::TitleMenu;
-    let more = if menu { 16.0 } else if root { 28.0 } else { 0.0 };
+    let more = if menu { 16.0 } else if root || crate::session_menu::finished::available(s, &info.id) { 28.0 } else { 0.0 };
     let working = if !root && s.subtree_running(&info.id) { 16.0 + 4.0 + 2.0 } else { 0.0 };
-    let count = 2 + usize::from(root && !menu) + usize::from(working > 0.0);
+    let count = 2 + usize::from(!menu && (root || crate::session_menu::finished::available(s, &info.id))) + usize::from(working > 0.0);
     title + more + working + (count - 1) as f32 * TITLE_GAP
 }
 
@@ -393,15 +393,18 @@ fn header_key(scope: &str) -> String {
 
 /// The header's session title (`h1`: 13/530, 4 by 6 padding), truncating last. A root
 /// session's has Desktop's menu (a right-click, or the ⋯ button beside it) and renames when
-/// clicked; a subagent's is plain and takes at most 45% of the header. With `menu` (H2) the
-/// title carries a chevron and opens the menu itself, and the ⋯ button goes.
+/// clicked. Child titles stay plain; a child with finished work also gets an overflow menu.
 fn header_title(s: &App, p: &Pal, info: &SessionInfo, menu: bool) -> Vec<El> {
-    if info.parent.is_some() {
-        // The page's one level-1 heading, as official's `<h1>`.
-        return vec![text(title_of(info)).key("title").role("heading").level(1).font(CRUMB).color(p.text).truncate_fade().px(4.0).py(6.0).shrink().min_w(0.0).dir(rune::Direction::Auto)];
-    }
     let target = Target::on(crate::servers::runtime::active(s), &info.id, Spot::Header);
     let marked = s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target);
+    if info.parent.is_some() {
+        let title = text(title_of(info)).key("title").role("heading").level(1).font(CRUMB).color(p.text).truncate_fade().px(4.0).py(6.0).shrink().min_w(0.0).dir(rune::Direction::Auto);
+        let mut parts = vec![title];
+        if crate::session_menu::finished::available(s, &info.id) {
+            parts.push(header_dots(p, target, marked));
+        }
+        return parts;
+    }
     let dots_target = (!menu).then(|| target.clone());
     let title = match crate::session_menu_view::field(s, p, &target, CRUMB) {
         // Done or cancelled, the rename hands focus back to the title's button (`message-timeline.tsx`).
@@ -434,11 +437,14 @@ fn header_title(s: &App, p: &Pal, info: &SessionInfo, menu: bool) -> Vec<El> {
         }
     };
     let Some(dots_target) = dots_target else { return vec![title] };
+    vec![title, header_dots(p, dots_target, marked)]
+}
+
+fn header_dots(p: &Pal, dots_target: Target, marked: bool) -> El {
     // While its menu is open the `…` keeps its pressed wash and base ink (`[data-expanded]`,
     // `icon-button.css`), dropping hover; the title takes none.
     let dots = el().key("header-more").role("button").label_static(t!("common.moreOptions")).expanded(marked).size(28.0, 28.0).radius(6.0).center().focus_default(p).hover_motion(INSTANT, INSTANT)
         .menu_button("header-more", move |s: &mut App, tx: &mut Tx| crate::session_menu::open(s, dots_target.clone(), "header-more", tx))
         .child(icon(&ic::OUTLINE_DOTS, 16.0).color(if marked { p.icon } else { p.icon_muted }));
-    let dots = if marked { dots.fill(p.pressed) } else { dots.hover(p.hover).press(p.pressed) };
-    vec![title, dots]
+    if marked { dots.fill(p.pressed) } else { dots.hover(p.hover).press(p.pressed) }
 }

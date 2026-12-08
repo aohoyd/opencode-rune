@@ -22,7 +22,7 @@ use crate::activity::{self, Activity, Effect, EndInfo, EndStatus, Event, Kind, T
 use crate::jobs;
 use crate::shells::follow::Followers;
 use crate::shells::tail::{Page, TailEffect, TailEvent};
-use crate::{SubagentsHost, running_subagents};
+use crate::SubagentsHost;
 
 /// A running shell the server lists (`ShellInfo`).
 #[derive(Clone, Debug, PartialEq)]
@@ -115,13 +115,11 @@ enum Due {
     FollowWait { id: String, generation: u64, attempt: u64 },
 }
 
-/// Per-window memory of the active session's capsule counts, used both to opt live count changes
-/// into `tx.animated()` and to keep initial `0 -> N` mounts free of internal group sub-wipes.
+/// Per-window capsule counts for opting live changes into an animated commit.
 #[derive(Default)]
 struct CapsuleTrack {
     session: Option<String>,
     counts: (usize, usize, usize),
-    was_visible: bool,
 }
 
 #[derive(Default)]
@@ -177,10 +175,10 @@ impl Shells {
         self.running.push(shell);
     }
 
-    /// Whether the capsule was already visible for `session` prior to the current commit.
-    pub fn capsule_seen(&self, session: &str) -> bool {
+    /// The capsule counts for `session` prior to the current commit.
+    pub fn capsule_counts(&self, session: &str) -> (usize, usize, usize) {
         let t = self.capsule_track.borrow();
-        t.session.as_deref() == Some(session) && t.was_visible
+        if t.session.as_deref() == Some(session) { t.counts } else { (0, 0, 0) }
     }
 
     /// Whether the activity list or a shell's panel is currently open.
@@ -253,34 +251,10 @@ pub fn work(host: &dyn SubagentsHost) -> Work {
     let Some(id) = host.active_session_id() else { return Work::default() };
     Work {
         enabled: host.background_activity_enabled(),
-        subagents: running_subagents(host, id).into_iter().map(|r| r.session).collect(),
+        subagents: crate::active_children(host, id).into_iter().map(|r| r.session).collect(),
         scripts: jobs::scripts(host, id).into_iter().map(|s| s.id).collect(),
         shells: running_for(host, id).into_iter().map(|sh| sh.id.clone()).collect(),
     }
-}
-
-/// Whether the capsule counts the shown shell as well: one that ended while its panel is open.
-pub fn held(host: &dyn SubagentsHost) -> bool {
-    activity::held(&host.shells().activity, &work(host))
-}
-
-/// Reuses already-computed capsule slices for the active session without building `Work` twice.
-pub(crate) fn held_for(
-    host: &dyn SubagentsHost,
-    subagents: &[crate::Running],
-    scripts: &[jobs::Script],
-    shells: &[&Shell],
-) -> bool {
-    if host.shells().activity.shown().is_none() {
-        return false;
-    }
-    let w = Work {
-        enabled: host.background_activity_enabled(),
-        subagents: subagents.iter().map(|r| r.session.clone()).collect(),
-        scripts: scripts.iter().map(|s| s.id.clone()).collect(),
-        shells: shells.iter().map(|sh| sh.id.clone()).collect(),
-    };
-    activity::held(&host.shells().activity, &w)
 }
 
 /// Tells the list's machine `event` and runs what it asks for.
@@ -505,7 +479,7 @@ pub fn sync_capsule(host: &dyn SubagentsHost, active_session: Option<&str>) -> b
         match active_session {
             Some(id) if host.active_session_id() == Some(id) => {
                 let w = &sh.work;
-                (w.subagents.len(), w.scripts.len(), w.shells.len() + usize::from(activity::held(&sh.activity, w)))
+                (w.subagents.len(), w.scripts.len(), w.shells.len())
             }
             Some(id) => crate::counts(host, id),
             None => (0, 0, 0),
@@ -515,15 +489,12 @@ pub fn sync_capsule(host: &dyn SubagentsHost, active_session: Option<&str>) -> b
     };
     let mut t = host.shells().capsule_track.borrow_mut();
     if t.session.as_deref() == active_session {
-        let prev_nonzero = t.counts.0 + t.counts.1 + t.counts.2 > 0;
         let changed = t.counts != now_counts;
-        t.was_visible = prev_nonzero;
         t.counts = now_counts;
         changed
     } else {
         t.session = active_session.map(str::to_owned);
         t.counts = now_counts;
-        t.was_visible = false;
         false
     }
 }

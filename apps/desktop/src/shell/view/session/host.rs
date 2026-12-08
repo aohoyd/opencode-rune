@@ -443,10 +443,7 @@ impl session_view::TimelineHost for App {
         queue::pending_label(item)
     }
     fn turn_tail_extra(&self, p: &palette::Pal, session: &str, lane: bool) -> Option<rune::El> {
-        let hint = background::hint(self, p, session, lane);
-        #[cfg(not(target_arch = "wasm32"))]
-        let hint = crate::view::ext_agents::turn_tail(self, p, session, hint);
-        hint
+        background::hint(self, p, session, lane)
     }
     fn turn_tail_extra_version(&self, session: &str) -> u64 {
         background::hint_version(self, session)

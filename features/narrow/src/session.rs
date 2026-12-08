@@ -209,7 +209,7 @@ pub fn more<H: NarrowHost + 'static>(s: &H, p: &Pal) -> El {
                     .on_press(|s: &mut H, tx: &mut Tx| more_back(s, tx)),
             )
         });
-        let body = col().key(format!("narrow-more-{view}-body")).w_full().min_h(0.0);
+        let body = col().key(format!("narrow-more-{view}-body")).w_full().min_h(0.0).shrink();
         // The drawer's hidden heading names the nested view (`MobileDrawerLabel`).
         let body = match s.narrow_state().more.nested() {
             Some(n) => body.role("group").label(n.title.clone()),

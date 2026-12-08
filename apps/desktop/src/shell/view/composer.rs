@@ -12,17 +12,29 @@ pub(super) mod touch;
 // ---------------------------------------------------------------------------------------------
 // Composer and status bar
 
-pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
+/// Precomputed untracked inputs for `composer-dock`, shared with the enclosing `session` page
+/// region so global edge-slot updates (4 Hz `window.bottom` / `window.right`) reuse the whole
+/// session subtree without double-hashing `composer_surfaces_version`.
+pub(super) fn composer_dock_hash(
+    s: &App,
+    p: &Pal,
+    composer_surfaces_ver: u64,
+    pill_tip_ver: u64,
+    known_session_ver: Option<(&str, u64)>,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
     let (session_ver, is_child) = match &*s.route {
         Route::Session { id, .. } => (
-            Some(crate::plugin_host::services::session_version(s, id)),
+            Some(known_session_ver.filter(|(k, _)| *k == id).map_or_else(
+                || crate::plugin_host::services::session_version(s, id),
+                |(_, v)| v,
+            )),
             s.session(id).is_some_and(|i| i.parent.is_some()),
         ),
         _ => (None, false),
     };
     // Children created through Rune’s delegation tools keep their composer.
-    #[cfg(not(target_arch = "wasm32"))]
-    let is_child = is_child && !matches!(&*s.route, Route::Session { id, .. } if crate::session::agents::owns(s, id) && !crate::session::agents::subagents::projected(id));
+    let is_child = is_child && !matches!(&*s.route, Route::Session { id, .. } if crate::subagents::SubagentsHost::editable_child(s, id));
     // Native desktop never uses the touch composer dock (`packages/app/src/composer/editor/editor.tsx:121-124`).
     let touch = cfg!(target_arch = "wasm32") && session_view::style::touch_controls();
     let touch_server_ver = touch.then(|| (crate::servers::runtime::version(), crate::servers::health::version()));
@@ -39,19 +51,33 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
         session_view::scroller::device_scale().to_bits(),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
-        crate::plugin_host::composer_surfaces_version(s),
-        (
-            crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]),
-            crate::plugin_host::services::composer_state::ghost_version(s),
-        ),
+        composer_surfaces_ver,
+        (pill_tip_ver, crate::plugin_host::services::composer_state::ghost_version(s)),
         (session_ver, queue_version, is_child, s.kernel.slots.version(&crate::surfaces::plan_review::REVIEWS)),
         rune::Tracked::untracked(&s.composer),
     );
+    let mut h = std::hash::DefaultHasher::new();
+    inputs.hash(&mut h);
+    h.finish()
+}
+
+pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
+    let hash = composer_dock_hash(
+        s,
+        p,
+        crate::plugin_host::composer_surfaces_version(s),
+        crate::plugin_host::ui::tooltip::slot_version_any(s, &["pill:"]),
+        None,
+    );
+    composer_dock_with(s, p, hash)
+}
+
+pub(super) fn composer_dock_with(s: &App, p: &Pal, inputs: impl std::hash::Hash) -> El {
     rune::region_with("composer-dock", inputs, || {
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
-        if let Route::Session { id, .. } = &*s.route && is_child
+        if let Route::Session { id, .. } = &*s.route && s.session(id).is_some_and(|i| i.parent.is_some()) && !crate::subagents::SubagentsHost::editable_child(s, id)
         {
             let dock = session_view::composer::request_dock(s, p).map(|el| el.mb(8.0));
             let status = crate::subagents::reply::status_line(s, p, id);
@@ -291,22 +317,40 @@ impl ComposerHost for App {
         for path in files {
             let before_inline = self.composer_ext.attach.files.len();
             let before_paths = self.composer_ext.attach.paths.len();
-            let is_image = crate::attachments::native_mime(path).is_some_and(|m| m.starts_with("image/"));
+            let is_image_ext = crate::attachments::native_mime(path).is_some_and(|m| m.starts_with("image/"));
             let path_str = path.to_string_lossy().into_owned();
-            let existing_path_key = self
+            let normalized: std::path::PathBuf = path.components().collect();
+            let norm_str = normalized.to_string_lossy();
+            let existing_dir = self
                 .composer_ext
                 .attach
                 .paths
                 .iter()
-                .find(|p| p.path == path_str)
+                .any(|p| (p.path == path_str || p.path == norm_str.as_ref()) && p.mime == opencode_kit::prompt::DIRECTORY_MIME);
+            let existing_image_path_key = self
+                .composer_ext
+                .attach
+                .paths
+                .iter()
+                .find(|p| p.path == path_str && p.mime.starts_with("image/"))
                 .map(|p| opencode_kit::prompt::path_attachment_key(&p.path));
             self.attach_path(path);
-            let added_key = if self.composer_ext.attach.files.len() > before_inline {
-                self.composer_ext.attach.files.last().map(opencode_kit::prompt::inline_attachment_key)
+            let added_image_key = if self.composer_ext.attach.files.len() > before_inline {
+                self.composer_ext
+                    .attach
+                    .files
+                    .last()
+                    .filter(|f| f.mime.starts_with("image/"))
+                    .map(opencode_kit::prompt::inline_attachment_key)
             } else if self.composer_ext.attach.paths.len() > before_paths {
-                self.composer_ext.attach.paths.last().map(|p| opencode_kit::prompt::path_attachment_key(&p.path))
-            } else if is_image {
-                existing_path_key.or_else(|| {
+                self.composer_ext
+                    .attach
+                    .paths
+                    .last()
+                    .filter(|p| p.mime.starts_with("image/"))
+                    .map(|p| opencode_kit::prompt::path_attachment_key(&p.path))
+            } else if is_image_ext && !existing_dir {
+                existing_image_path_key.or_else(|| {
                     let name = crate::attachments::name_of(path);
                     self.composer_ext
                         .attach
@@ -319,8 +363,7 @@ impl ComposerHost for App {
                 None
             };
             if normal
-                && is_image
-                && let Some(key) = added_key
+                && let Some(key) = added_image_key
             {
                 let pairs = composer_attachment_pairs(self);
                 let labels = crate::mentions::attachment_mention_labels(&pairs, &self.composer);
@@ -543,7 +586,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     } else {
         model::effort_label(&model.variant)
     };
-    let agent = (s.settings.show_agent || s.subagent_page().is_some()).then(|| s.picker_mode_label());
+    let agent = s.picker_show_agent().then(|| s.picker_mode_label());
     let model_name = s.composer_ext.pickers.model_name(&model);
     let provider = s.composer_ext.pickers.provider_label(&model);
     // What the model's button measures to: the provider, its slash's 6 pt either side, the name,
@@ -583,10 +626,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
         let has_queue = !editing
             && matches!(&*s.route, Route::Session { id, .. } if !crate::queue::rows(s, id).is_empty());
         (queues || editing)
-            .then(|| {
-                let room = rune::memo::layout_size("room").map_or(f32::INFINITY, |[w, _]| w);
-                crate::queue::alternate_hint::<App>(p, room, s.layout.narrow.sm(), steer, has_queue)
-            })
+            .then(|| crate::queue::alternate_hint_for_room::<App>(p, "room", s.layout.narrow.sm(), steer, has_queue))
             .flatten()
     };
     out.push(spacer().key("room").h(28.0).min_w(0.0).justify_end().center_y().children(actions));

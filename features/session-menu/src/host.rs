@@ -256,6 +256,9 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     fn open_session(&mut self, server: &ServerKey, id: &str, tx: &mut Tx) {
         let _ = (server, id, tx);
     }
+    fn has_finished_work(&self, _server: &ServerKey, _parent: &str) -> bool { false }
+    fn open_finished_work(&mut self, _server: &ServerKey, _parent: &str, _tx: &mut Tx) {}
+
     /// Leading rows the host adds to a session tab's menu (Consolidated's Pin & Add to group).
     fn pin_menu_extra(&self, _server: &ServerKey, _id: &str) -> Vec<crate::Line> {
         Vec::new()
