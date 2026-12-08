@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.19: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.20: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -42,6 +42,8 @@ type SemanticToken =
     | "status-warning" // Needs attention.
     | "status-danger" // Failed, blocked or destructive.
     | "status-info" // Neutral information.
+    | "badge-success-bg" // A translucent badge background tinted with status-success. Since 1.20.
+    | "badge-muted-bg" // A translucent badge background tinted with text-muted. Since 1.20.
     | "status-success-bg" // A tinted background for success callouts and banners. Since 1.5.
     | "status-warning-bg" // A tinted background for warning callouts and banners. Since 1.5.
     | "status-danger-bg" // A tinted background for danger callouts and banners. Since 1.5.

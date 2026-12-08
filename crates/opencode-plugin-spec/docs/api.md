@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.19)
+# OpenCode plugin API reference (contract 1.20)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.19`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.20`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -885,6 +885,8 @@ A `Color` is one of these tokens, or `ui.hex("#RRGGBB")`. The host resolves toke
 | `status-warning` | status | Needs attention. |
 | `status-danger` | status | Failed, blocked or destructive. |
 | `status-info` | status | Neutral information. |
+| `badge-success-bg` | status | A translucent badge background tinted with status-success. Falls back to `surface-2` on older hosts. Since 1.20. |
+| `badge-muted-bg` | status | A translucent badge background tinted with text-muted. Falls back to `surface-2` on older hosts. Since 1.20. |
 | `status-success-bg` | status | A tinted background for success callouts and banners. Falls back to `surface-2` on older hosts. Since 1.5. |
 | `status-warning-bg` | status | A tinted background for warning callouts and banners. Falls back to `surface-2` on older hosts. Since 1.5. |
 | `status-danger-bg` | status | A tinted background for danger callouts and banners. Falls back to `surface-2` on older hosts. Since 1.5. |

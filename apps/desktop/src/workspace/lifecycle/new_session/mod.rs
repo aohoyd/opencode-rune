@@ -624,7 +624,11 @@ impl App {
     /// create ack, a streamed event, a session/page/inbox/active snapshot, or outbox admission).
     pub(crate) fn promote_start(&mut self, id: &str, info: Option<SessionInfo>, tx: &mut Tx) -> bool {
         let Some(Effect::Promote { draft }) = self.queue.starts.step(id, Event::Created).into_iter().next() else { return false };
-        if let Some(draft) = draft { crate::pickers::access::forget_draft(self, &draft); }
+        if let Some(draft) = draft {
+            crate::pickers::access::forget_draft(self, &draft);
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::session::agents::clear_opencode_seed(self, &draft);
+        }
         let had_info = info.is_some();
         if let Some(mut info) = info {
             if let Some(old) = self.sessions.iter_mut().find(|s| s.id == id) {

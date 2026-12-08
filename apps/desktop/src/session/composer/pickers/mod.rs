@@ -53,6 +53,8 @@ impl PickerHost for App {
     fn picker_fallback_model(&self) -> Option<ModelRef> {
         self.composer_ext.pickers.fallback_model()
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_draft_model(&self) -> Option<ModelRef> { crate::session::agents::opencode_draft_model(self) }
     fn picker_subagent(&self) -> Option<(String, Selection)> {
         self.subagent_page().map(|i| (
             i.id.to_string(),
@@ -64,6 +66,8 @@ impl PickerHost for App {
         ))
     }
     fn picker_changed(&mut self, scope: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::session::agents::clear_opencode_seed(self, scope);
         saved::save(self, scope);
     }
     fn picker_agent_enabled(&self) -> bool {
@@ -72,6 +76,8 @@ impl PickerHost for App {
     fn picker_search_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         self.shortcut(ev, tx)
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picker_model_chosen(&self, model: &ModelRef) { crate::session::agents::remember_opencode(self, model); }
     #[cfg(not(target_arch = "wasm32"))]
     fn picker_extra_variants(&self,key:&str)->Option<Vec<String>> { crate::session::agents::variants(self,key) }
     #[cfg(not(target_arch = "wasm32"))]

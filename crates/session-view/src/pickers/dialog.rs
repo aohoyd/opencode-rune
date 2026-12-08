@@ -168,7 +168,7 @@ fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bo
         .children(show_free_badge.then(|| pop::badge(p, opencode_i18n::t!("model.tag.free"))))
         .children(item.latest.then(|| pop::badge(p, opencode_i18n::t!("model.tag.latest"))));
     let budget = s.model_budget(&key);
-    let effort = lit.then(|| {
+    let effort = lit.then(|| s.picker_variants(&key)).flatten().map(|_| {
         let raw = s.model_effort(&key).unwrap_or_default();
         if is_default_effort(&raw) { opencode_i18n::t!("common.default").to_owned() } else { effort_label(&raw) }
     });

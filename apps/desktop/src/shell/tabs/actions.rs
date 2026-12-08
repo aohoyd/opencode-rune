@@ -1,5 +1,5 @@
 mod promotion;
-use opencode_kit::model::Message;
+
 use rune::Tx;
 use serde_json::Value;
 
@@ -259,7 +259,7 @@ impl App {
 
     /// How wide the docked sidebar is: none for top tabs, or while it's closed.
     pub(crate) fn sidebar_shown_w(&self) -> f32 {
-        if *self.sidebar_open && self.shows_sidebar() { *self.sidebar_w } else { 0.0 }
+        if *self.sidebar_open && self.shows_sidebar() { crate::view::sidebar::effective_w(self) } else { 0.0 }
     }
 
     /// The open draft's folder, where its session will start; off a draft, the folder last picked.
@@ -335,6 +335,16 @@ impl App {
     pub(crate) fn open_draft_tab(&mut self) -> String {
         let dir = (*self.default_dir).clone();
         let here = crate::servers::runtime::active(self).clone();
+        let create = |app: &mut App| {
+            let id = tabs::draft_id();
+            #[cfg(not(target_arch = "wasm32"))]
+            if here.is_sidecar() {
+                crate::session::agents::seed_draft_pick(app, &id);
+            }
+            app.tabs.push(Tab::draft(id.clone(), dir.clone()));
+            *app.route = Route::Draft(id.clone());
+            id
+        };
         let id = if self.uses_drafts_section() {
             let current_empty = match &*self.route {
                 Route::Draft(id) if !self.draft_has_content(id) => {
@@ -353,16 +363,10 @@ impl App {
                 }
                 id
             } else {
-                let id = tabs::draft_id();
-                self.tabs.push(Tab::draft(id.clone(), dir.clone()));
-                *self.route = Route::Draft(id.clone());
-                id
+                create(self)
             }
         } else {
-            let id = tabs::draft_id();
-            self.tabs.push(Tab::draft(id.clone(), dir.clone()));
-            *self.route = Route::Draft(id.clone());
-            id
+            create(self)
         };
         let _ = self.show_draft();
         self.apply_default_destination();
@@ -523,7 +527,7 @@ impl App {
     /// `TabInfo.prompted`). One whose messages never loaded counts when the server has it.
     fn prompted(&self, id: &str) -> bool {
         match self.transcripts.get(id) {
-            Some(t) => t.messages.iter().any(|m| matches!(m, Message::User { .. })),
+            Some(t) => t.has_user_message(),
             None => self.session(id).is_some(),
         }
     }

@@ -494,6 +494,8 @@ fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             // A command sent from a draft started it: the draft's tab becomes its tab.
             if let Some(draft) = s.promote_draft(&id, &info.directory) {
                 crate::pickers::access::forget_draft(s, &draft);
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::session::agents::clear_opencode_seed(s, &draft);
                 s.composer_ext.pickers.promote_draft(&draft, &id);
                 crate::pickers::saved::save(s, &draft);
                 crate::pickers::saved::save(s, &id);
