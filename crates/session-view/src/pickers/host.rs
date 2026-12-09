@@ -1,6 +1,8 @@
 //! What a host tells the pickers, and what they do with it: the selection, the lists, picking,
 //! and the keys.
 
+mod local_model;
+
 use opencode_kit::model::{ModelRef, capitalize, effort_label};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
@@ -84,7 +86,7 @@ pub trait PickerHost: ComposerHost {
 
     fn picker_extra_variants(&self, _key: &str) -> Option<Vec<String>> { None }
     fn picker_variants(&self, key: &str) -> Option<std::borrow::Cow<'_, [String]>> {
-        self.pickers().catalog.models.iter().find(|m| m.key == key)
+        self.pickers().catalog.models.iter().find(|m| m.key.as_ref() == key)
             .map(|m| std::borrow::Cow::Borrowed(m.variants.as_slice()))
             .or_else(|| self.picker_extra_variants(key).map(std::borrow::Cow::Owned))
     }
@@ -150,13 +152,11 @@ pub trait PickerHost: ComposerHost {
     }
 
     fn selection(&self) -> Selection {
-        let mut selected = match self.pickers().selections.get(&self.picker_scope()) {
+        let selected = match self.pickers().selections.get(&self.picker_scope()) {
             Some(pick) => self.with_inherited(pick.clone()),
             None => self.durable(),
         };
-        if let Some(mode) = self.picker_local_mode() { selected.agent = mode.into(); }
-        if let Some(model) = self.picker_model_override() { selected.model = model; }
-        selected
+        local_model::selection(self, selected)
     }
 
     /// `pick` with the effort its model inherits now, when it chose none: the saved effort
@@ -388,14 +388,7 @@ pub trait PickerHost: ComposerHost {
     }
 
     fn apply_selection_for(&mut self, kind: Kind, key: &str) -> bool {
-        if kind == Kind::Model {
-            let effort = self.pickers().staged.get(key).cloned();
-            if self.picker_choose_model(key, effort.as_deref()) { return true; }
-        }
-        if kind == Kind::Effort && let Some(model) = self.picker_model_override() {
-            let effort = if key == "default" { "" } else { key };
-            if self.picker_choose_model(&model.key(), Some(effort)) { return true; }
-        }
+        if local_model::choose(self, kind, key) { return true; }
         let mut selected = self.selection();
         let session = self.picker_scope();
         let draft = self.picker_draft();

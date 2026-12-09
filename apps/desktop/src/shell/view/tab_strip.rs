@@ -5,6 +5,8 @@
 
 use rune_kit::shell::{TabBreak, TabItem, TabItemStatus, TabOrientation, TabSlot, TabStrip, TearOutSpec};
 
+mod checkout;
+pub(crate) use checkout::{checkout_help, checkout_row};
 mod ext_archive;
 pub(crate) use ext_archive::archive_button;
 
@@ -132,7 +134,7 @@ fn strip(s: &App, p: &Pal, key: &str, orientation: TabOrientation, viewport: Opt
             let label = vertical
                 .then(|| labels.get(index).and_then(Option::as_deref).filter(|l| !l.is_empty()).map(str::to_owned))
                 .flatten();
-            item(s, p, built_tabs[index], built_uids[index].clone(), index, nav_ids.clone(), vertical, hide_avatars || bare.get(index).copied().unwrap_or(false), label, shortcuts[index], show_hints)
+            item(s, p, built_tabs[index], built_uids[index].clone(), index, nav_ids.clone(), hide_avatars || bare.get(index).copied().unwrap_or(false), label, shortcuts[index], show_hints)
         })
         .active(current.as_deref())
         .viewport_width(viewport)
@@ -183,42 +185,6 @@ fn strip(s: &App, p: &Pal, key: &str, orientation: TabOrientation, viewport: Opt
         strip = strip.trailing_action(t);
     }
     strip.build(&crate::palette::kit(p))
-}
-
-fn checkout(s: &App, t: &crate::tabs::Tab, dir: &str) -> Option<(String, Option<crate::session::inbox::branches::change_request::Request>)> {
-    #[cfg(not(target_arch = "wasm32"))]
-    if !t.is_draft() && crate::session::agents::checkout_tabs::local_tab(s, &t.server) {
-        let path = if &t.server == crate::servers::runtime::active(s) && std::path::Path::new(dir).is_absolute() {
-            std::borrow::Cow::Borrowed(dir)
-        } else {
-            crate::session::agents::startup_candidates::tab_directory(s, t)?
-        };
-        let watches = s.kernel.slots.get(&crate::session::inbox::branches::requests::WATCHES).borrow();
-        return Some((watches.label(&path)?.to_owned(), watches.request(&path).cloned()));
-    }
-    let _ = (s, t, dir);
-    None
-}
-
-/// Inline checkout for navigation layouts that build their own tab rows.
-pub(crate) fn checkout_row(s: &App, p: &Pal, t: &crate::tabs::Tab, dir: &str) -> Option<El> {
-    let (label, request) = checkout(s, t, dir)?;
-    Some(row().key("tab-checkout").shrink().min_w(0.0).center_y().gap(3.0)
-        .child(text(label.clone()).key("tab-label-text").help(label).font(TAB_LABEL_FONT)
-            .color(p.faint).shrink().min_w(0.0).max_w(100.0).truncate())
-        .children(request.map(|r| super::sidebar::project_panel::badge::view(p, r))))
-}
-
-pub(crate) fn checkout_help(s: &App, t: &crate::tabs::Tab, dir: &str, title: &str) -> Option<String> {
-    let (branch, review) = checkout(s, t, dir)?;
-    Some(checkout_title(title, &branch, review.as_ref()))
-}
-
-fn checkout_title(title: &str, branch: &str, review: Option<&crate::session::inbox::branches::change_request::Request>) -> String {
-    match review {
-        Some(r) => format!("{title} · {branch} · {}{}", if r.gitlab { "!" } else { "#" }, r.number),
-        None => format!("{title} · {branch}"),
-    }
 }
 
 /// Faint trailing label overlay on a vertical tab, matching `tab-nav.tsx:585-594,858-867`
@@ -289,7 +255,6 @@ fn item<'a>(
     uid: String,
     index: usize,
     nav_ids: std::rc::Rc<Vec<String>>,
-    vertical: bool,
     hide_avatar: bool,
     label: Option<String>,
     shortcut: Option<usize>,
@@ -305,8 +270,8 @@ fn item<'a>(
     let mark = status(s, t);
     let muted = !draft && s.project_navigation() && crate::session_menu::preferences::muted(&t.server, &t.id) && mark != Some(TabItemStatus::Busy);
     let display_mark = if muted { None } else { mark };
-    let checkout = checkout(s, t, face.dir);
-    let mut item = TabItem::new(uid, face.title.clone()).status(display_mark).marked(marked);
+    let (label, tip, request) = checkout::label(s, p, t, face.dir, &face.title, label);
+    let mut item = TabItem::new(uid, face.title).status(display_mark).marked(marked);
     let active_tab = s.current_tab().as_deref() == Some(id.as_str()) && !s.settings_open();
     item = match (draft, hide_avatar) {
         (true, _) => match shortcut {
@@ -326,16 +291,6 @@ fn item<'a>(
     } else {
         false
     };
-    // packages/app/src/shell/titlebar/tab-strip.tsx supplies an optional tabLabel.
-    // Rune adds live checkout metadata to session tabs on the native filesystem.
-    let branch = checkout.as_ref().map(|(branch, _)| branch.as_str());
-    let tip = checkout.as_ref().map(|(b, r)| checkout_title(&face.title, b, r.as_ref()));
-    let label = match (branch, label) {
-        (Some(branch), Some(group)) => Some(format!("{branch} · {group}")),
-        (Some(branch), None) => Some(branch.into()),
-        (None, label) => label,
-    };
-    let request = checkout.and_then(|(_, r)| r).map(|r| super::sidebar::project_panel::badge::view(p, r));
     let dragging = s.gestures.tab_drag.dragging() == Some(index);
     let label_overlay = (!editing).then_some(label).flatten().map(|lbl| {
         let active_pill = active_tab || dragging;
@@ -362,7 +317,6 @@ fn item<'a>(
         } else {
             slot
         };
-        let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
         // The arrows open the tab they reach as they pass it; its menu on a right-click.
         let slot = slot.on_key(move |s: &mut App, ev, _: &mut Tx| s.prefetch_navigation(&nav_ids, index, ev));
         // A layout switch flies the tab between the titlebar and the sidebar on GLIDE.

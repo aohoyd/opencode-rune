@@ -4,6 +4,10 @@
 //! (`restore::draft_doc`). Written behind when a session's list changes, never per keystroke in a
 //! comment box; read once after the storage opens, off the UI thread.
 
+mod review_receipts;
+pub use review_receipts::accepted;
+use review_receipts::Accepted;
+
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -58,29 +62,6 @@ impl Default for Phase {
     fn default() -> Self {
         Self::Loading { read: Read::Unread, receipts: Vec::new() }
     }
-}
-
-struct Accepted {
-    server: String,
-    session: String,
-    id: String,
-    body: String,
-}
-
-fn mark_sent(store: &mut super::review::Store, server: &str, session: &str, id: &str, body: &str) {
-    if store.get(id).is_some_and(|c| c.snapshot.review.server == server && c.snapshot.review.session == session && c.body.trim() == body.trim()) {
-        store.step(id, super::review::Event::Send);
-    }
-}
-
-pub fn accepted(comments: &mut super::LineComments, server: &str, session: &str, id: &str, body: &str) {
-    if let Phase::Loading { receipts, .. } = &mut comments.saved.phase
-        && comments.reviews.get(id).is_none()
-    {
-        receipts.push(Accepted { server: server.into(), session: session.into(), id: id.into(), body: body.into() });
-        return;
-    }
-    mark_sent(&mut comments.reviews, server, session, id, body);
 }
 
 pub fn loaded(comments: &super::LineComments) -> bool {
@@ -218,9 +199,7 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
                 session.list.extend(fresh);
             }
             if let Phase::Loading { receipts, .. } = std::mem::replace(&mut lc.saved.phase, Phase::Read) {
-                for receipt in receipts {
-                    mark_sent(&mut lc.reviews, &receipt.server, &receipt.session, &receipt.id, &receipt.body);
-                }
+                review_receipts::replay(&mut lc.reviews, receipts);
             }
             landed = true;
         }
@@ -246,22 +225,5 @@ pub fn poll(host: &mut dyn LineCommentsHost) -> bool {
             }
         }
     }
-    if loaded(host.line_comments()) {
-        let revision = host.line_comments().saved.review_revision;
-        let changes = if host.line_comments().reviews.pending.is_empty() { Vec::new() } else {
-            host.line_comments_mut().reviews.take_changes()
-        };
-        if let Some(update) = host.sync_review_comments(revision, changes) {
-            let lc = host.line_comments_mut();
-            let revision = match update {
-                super::review::sync::Update::Current(revision) => revision,
-                super::review::sync::Update::Reload { revision, rows } => {
-                    landed |= lc.reviews.adopt(rows);
-                    revision
-                }
-            };
-            lc.saved.review_revision = Some(revision);
-        }
-    }
-    landed
+    landed | review_receipts::sync(host)
 }
