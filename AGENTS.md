@@ -82,6 +82,10 @@ Keep live memory low (`<= 200 MB` active, `~100 MB` idle across Windows `Private
 
 For upstream comparisons, syncs and ports from `anomalyco/opencode-rune`, use the [upstream-sync skill](.claude/skills/upstream-sync/SKILL.md). Codex loads the same directory through `.agents/skills/upstream-sync`. The app's behavior reference and the Rune dependency are described separately above.
 
-Keep fork policy and callbacks in feature-owned files. When an upstream Rust host must participate, prefer a child module that can use its private types and a short call at the decision point. Preserve shared trait signatures and defaults for other embedders where possible. Keep persisted keys, enum representations, tool names and session ownership compatible across syncs.
+Keep `dev` as a linear series of fork commits on top of upstream `dev`. Sync by rebasing onto the pinned upstream commit. Preserve the order and purpose of the fork commits, and fold conflict resolutions into the commit that owns the behavior. The fork-only range must contain zero merge commits.
+
+Put fork-specific state, policy, callbacks and fixtures in files owned by the feature. Reuse an existing extension point first. When an upstream host needs to participate, keep its diff to the wiring the feature requires, such as a module declaration and a short call at the decision point. A Rust child module can use the host’s private types. Keep shared trait signatures and defaults compatible with other embedders. Preserve persisted keys, enum representations, tool names and session ownership.
+
+Review the final diff against the pinned upstream tree. For each changed upstream-owned file, check whether any fork behavior can move into its owning module and whether unrelated formatting or moves can be dropped.
 
 The local-agent sidecar lives in `apps/agent-engine`, its desktop integration in `apps/desktop/src/session/agents`, and its MCP catalog policy in `features/workspace-tools/src/rune_mcp/ext_local.rs`. The Projects sidebar lives under `apps/desktop/src/shell/view/sidebar/project_panel` and in its sibling `project_panel.rs`. Check these consumers whenever upstream changes their host APIs, including clean merges.
