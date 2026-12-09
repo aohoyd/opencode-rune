@@ -16,6 +16,10 @@ impl App {
     /// Opens a session: lands at the bottom on the first frame with nothing animating in. It
     /// leaves Settings, as any page the sidebar opens does.
     pub fn open(&mut self, id: &str, tx: &mut Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let resolved = crate::session::agents::native_sessions::open_target(self, id);
+        #[cfg(not(target_arch = "wasm32"))]
+        let id = resolved.as_deref().unwrap_or(id);
         self.close_settings();
         #[cfg(not(target_arch = "wasm32"))]
         if crate::session::agents::open_session(self, id, tx) { return; }

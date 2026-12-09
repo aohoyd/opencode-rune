@@ -328,13 +328,13 @@ impl App {
     /// or holds a live permission request waiting on approval (`sessionBusy`).
     pub fn family_busy(&self, root: &str) -> bool {
         self.has_live_family(root)
-            || self.inboxes.iter().any(|(id, inbox)| (!inbox.items.is_empty() || inbox.compaction.is_some()) && self.root_of(id) == root)
-            || self.pending.iter().any(|p| matches!(p, Pending::Permission { .. }) && self.root_of(p.session()) == root)
+            || self.inboxes.iter().any(|(id, inbox)| (!inbox.items.is_empty() || inbox.compaction.is_some()) && self.descends(id, root))
+            || self.pending.iter().any(|p| matches!(p, Pending::Permission { .. }) && self.descends(p.session(), root))
     }
 
     /// Current server activity, excluding historical busy times and queued but inactive work.
     pub(crate) fn has_live_family(&self, root: &str) -> bool {
-        self.running.iter().any(|id| self.root_of(id) == root)
+        self.running.iter().any(|id| self.descends(id, root))
     }
 
     /// Whether any direct child session of `session_id` is currently running (`hasRunningChild` in
@@ -353,7 +353,7 @@ impl App {
         let mut found: (Option<&str>, Option<&str>) = (None, None);
         let asked = |id: &str| self.sidebar_inbox.asked.get(id).copied().unwrap_or(i64::MAX);
         for (session, id) in &self.requests {
-            if self.root_of(session) != root {
+            if !self.descends(session, root) {
                 continue;
             }
             let (form, required) = match self.pending.iter().find(|p| p.id() == id) {

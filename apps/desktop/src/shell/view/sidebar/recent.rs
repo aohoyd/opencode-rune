@@ -113,7 +113,7 @@ pub(crate) fn recent(s: &App, p: &Pal) -> El {
         list = list.child(
             col().key("recent-pinned").role("group").label(t!("sidebar.recent.pinned")).w_full().gap(8.0).pb(10.0)
                 .child(section_title(p, "recent-pinned-title", t!("sidebar.recent.pinned")))
-                .child(pinned_strip(s, p, "recent-pinned-tabs", &pinned, ids, &nav_order)),
+                .child(pinned_strip(s, p, "recent-pinned-tabs", &pinned, ids, &nav_order, None)),
         );
     }
     if !recent.is_empty() || more {
@@ -509,7 +509,6 @@ fn session_row(
         mark: status(s, id, muted),
         subtitle,
         editor: crate::session_menu_view::field(s, p, &target, UI_MED),
-        dragging: crate::view::tab_strip::is_dragging_tab(s, here, id, false),
         hide_avatar: hide_avatars,
         show_hints: crate::tab_hints::shown(s),
     };
@@ -520,12 +519,9 @@ fn session_row(
 }
 
 /// Reorderable pinned rows in `Organize::Recent` (`TabStrip` handles drag reorder).
-pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&SessionInfo], pins: Vec<String>, nav_order: &[String]) -> El {
+pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&SessionInfo], pins: Vec<String>, nav_order: &[String], panel_rows: Option<&[super::project_panel::PanelRow]>) -> El {
     let here = crate::servers::runtime::active(s).clone();
-    let selected = match &*s.route {
-        crate::Route::Session { id, server } if *server == here && !s.settings_open() => Some(s.root_of(id).to_owned()),
-        _ => None,
-    };
+    let selected = super::project_panel::pinned_selection(s, panel_rows.is_some());
     let show_hints = crate::tab_hints::shown(s);
     let project_panel = s.nav_surface() == crate::tabs::actions::NavSurface::ProjectPanel;
     let items = sessions.iter().enumerate().map(|(index, info)| {
@@ -534,8 +530,9 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         let raw_mark = status(s, &info.id, false);
         let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&here, &info.id, u)).map(|i| i + 1);
         let avatar = || crate::icons::tab_badge(s, p, s.project_for_session(info), &info.title, shortcut, show_hints);
+        let branch = panel_rows.and_then(|rows| rows.iter().find(|r| r.info.id == info.id)).and_then(|r| r.expanded.map(|open| (open, r.count)));
         let (item, label) = if project_panel {
-            let (item, label) = super::project_panel::pinned_item(s, p, info, avatar, show_hints && shortcut.is_some());
+            let (item, label) = super::project_panel::pinned_item(s, p, info, avatar, show_hints && shortcut.is_some(), branch);
             (item, Some(label))
         } else {
             (TabItem::new(info.id.as_str(), crate::tabs::tab_title(&info.title)).status(status(s, &info.id, muted)).avatar(avatar()), None)
@@ -547,12 +544,9 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         if let Some(field) = field {
             item = item.editor(field);
         }
-        let busy = editing || s.gestures.tab_drag.dragging() == Some(index) || crate::view::tab_strip::is_dragging_tab(s, &here, &info.id, false);
-        let dim_hint = show_hints && shortcut.is_none() && !busy;
         let (id, server, count) = (info.id.clone(), here.clone(), sessions.len());
         item.decorate(move |slot, _| {
             let slot = if muted { super::pins::marked_slot(slot, super::pins::muted_mark(p), raw_mark) } else { slot };
-            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             let slot = match label {
                 Some(label) => label.decorate(slot, p, muted, editing, archive.is_some()),
                 None => slot,
@@ -563,15 +557,17 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
         })
     });
     let server = here.as_str().to_owned();
+    let branches: Vec<_> = panel_rows.into_iter().flatten().filter(|r| r.depth == 0 && r.expanded.is_some()).map(|r| r.info.id.clone()).collect();
     let strip = TabStrip::new(strip_key, TabOrientation::Vertical)
         .words(crate::view::tab_strip::tab_words())
         .tabs(items)
-        .active(selected.as_deref())
+        .breaks(panel_rows.map(|rows| super::project_panel::pin_breaks(s, p, rows)).unwrap_or_default())
+        .active(selected)
         .fill(p.bg_deep)
         .close_icon(&ic::XMARK_SMALL)
         .busy_indicator(|k| session_view::style::tab_busy_glyph(k, 14.0))
         .label(t!("sidebar.recent.pinned"))
-        .on_select(|s: &mut App, id, tx| s.open(id, tx))
+        .on_select(move |s: &mut App, id, tx| super::project_panel::activate(s, id, branches.iter().any(|b| b == id), tx))
         .on_hover(|s: &mut App, id, inside, _| {
             if inside {
                 s.prefetch_session(id);
@@ -583,7 +579,7 @@ pub(super) fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&Sessi
             let visible: Vec<String> = pins.iter().map(|id| key(&server, id)).collect();
             s.project_state.recent.reorder(&visible, r.from, r.to);
         });
-    let h = rune::memo::layout_with(&format!("{strip_key}-list"), |r| r[3]).unwrap_or(sessions.len() as f32 * if project_panel { 48.0 } else { ROW_H + ROW_GAP });
+    let h = rune::memo::layout_with(&format!("{strip_key}-list"), |r| r[3]).unwrap_or(panel_rows.map_or(sessions.len(), |rows| rows.len()) as f32 * if project_panel { 48.0 } else { ROW_H + ROW_GAP });
     col().key(format!("{strip_key}-box")).w_full().h(h).child(strip.build(&crate::palette::kit(p)))
 }
 
@@ -697,7 +693,7 @@ pub(super) fn open_menu(
 /// Official `packages/app/src/shell/titlebar/recent-sessions.tsx` has no drafts section because its
 /// tab strip keeps draft tabs visible; in Rune's Recent / Consolidated List sidebar there is no tab
 /// strip, so unsent drafts would otherwise be unreachable without blind `Ctrl+Tab` cycling.
-fn draft_tabs(s: &App) -> Vec<&crate::tabs::Tab> {
+pub(super) fn draft_tabs(s: &App) -> Vec<&crate::tabs::Tab> {
     crate::view::inbox::draft_ids(s)
         .into_iter()
         .filter_map(|id| s.tabs.iter().find(|t| t.is_draft() && t.id == id))
@@ -745,14 +741,11 @@ fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bo
             }
         }
         let target = Target::on(&tab.server, &tab.id, Spot::Row);
-        let renaming = match crate::session_menu_view::field(s, p, &target, UI_MED) {
-            Some(field) => { item = item.editor(field); true }
-            None => crate::view::tab_strip::is_renaming_tab(s, &tab.server, &tab.id, true),
-        };
-        let dim_hint = show_hints && shortcut.is_none() && !renaming && !crate::view::tab_strip::is_dragging_tab(s, &tab.server, &tab.id, true);
+        if let Some(field) = crate::session_menu_view::field(s, p, &target, UI_MED) {
+            item = item.editor(field);
+        }
         let menu_uid = uid;
         item.decorate(move |slot, _| {
-            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             slot.on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
                 open_draft_menu(s, &menu_uid, press, tx)
             })
@@ -775,7 +768,7 @@ fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bo
     col().key(format!("{strip_key}-box")).w_full().h(h).child(strip.build(&crate::palette::kit(p)))
 }
 
-fn open_draft_menu(s: &mut App, uid: &str, press: rune::PointerPress, tx: &mut Tx) {
+pub(super) fn open_draft_menu(s: &mut App, uid: &str, press: rune::PointerPress, tx: &mut Tx) {
     let uid = uid.to_owned();
     tx.instant();
     popup::open(

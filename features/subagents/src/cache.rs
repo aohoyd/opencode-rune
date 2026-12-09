@@ -163,7 +163,7 @@ pub fn running_subagents(host: &dyn SubagentsHost, id: &str) -> Vec<Running> {
     below.extend(jobs::running(host).flat_map(|j| ancestors(host, j.owner()).take(32)));
     below.sort_unstable();
     below.dedup();
-    below.retain(|r| *r != id && descends(host, r, id));
+    below.retain(|r| *r != id && host.visible_child(r) && descends(host, r, id));
     if below.is_empty() {
         if let Some(key) = cache_key {
             RUNNING_CACHE.with_borrow_mut(|map| {
